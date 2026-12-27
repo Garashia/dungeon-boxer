@@ -182,7 +182,7 @@ export function createBoxer(id=0) {
       out.set(0,.064,viper?.221:.232)
     }else if(high){
       joint=head
-      out.set(hand*.075,-.076,viper?.193:tank||swift?.308:.277)
+      out.set(hand*.075,-.076,viper?.252:tank||swift?.308:.277)
     }else{
       joint=trunk
       out.set(hand*.071,.248,viper?.166:.248)
@@ -293,7 +293,7 @@ export function createBoxer(id=0) {
       fist.children[0].material.emissive.setRGB(.108*heatHit+.69*heat+.081*spark,.03*heatHit+.068*heat+.41*spark,.012*heatHit+.008*heat+.63*spark)
       const right=swift||viper?s===-1:s===1
       const lift=high?(sweep?.126:.149):-.089
-      const shoulderPos=anchor(shoulder.position,s*(viper?.398:swift?.526:.563),
+      const shoulderPos=anchor(shoulder.position,s*(viper?.457:swift?.526:.563),
         (viper?.647:.651)+(player?-.066:rise?.04:.101)*jab+lift*load-.062*hitch-.036*stagger+(headShot?-.064:.045)*exposed,.02+.1*jab)
       shoulder.quaternion.copy(trunk.quaternion)
       shoulder.rotateZ(s*(.065+(sweep?.59:rise?-.12:.35)*load+.15*jab+.241*stagger))
@@ -303,13 +303,17 @@ export function createBoxer(id=0) {
       // both arms on a break so the core and face stay available to hit.
       const cover=side===s?0:(pull*.67+strike)*(1-stagger)
       const stanceHeight=viper?(right?-.041:-.154):mantis?(right?.011:-.059):tank?-.005:ghost?s*.063*switchStep:ox?-.039:phase?-.06:player?-.046:0
+      // Keep Viper's gloves clear of the deeper chest during the initial
+      // wind-up and the torso twist. The punch endpoints remain shared.
+      const clearance=viper?.116+.045*load+.075*(core+exposed):0
+      const reach=viper?(right?.646:.637)+.09*core+.12*brace:right?.636:.509
       const x=(right?.394:.42)*build-.113*block-.109*low+wide*load+arms*(face?.159:.057)+.231*stun
         +.041*sin(speed)*idle-.042*brace+(spread+(phase?.049:0))*float-.077*cover+.319*stagger
-        +(mantis||tank?.074:.029)*block+.174*exposed
+        +(mantis||tank?.074:.029)*block+.174*exposed+clearance
       const y=(right?.819:.751)-viperLift*.82+.128*block-.313*low+load*(high?(rise?-.15:.342):-.239)-arms*(face?.172:.116)
         -.413*stun+.049*sin(speed+.82)*idle+.041*brace+stanceHeight*float+(player?(high?-.161:.042):.105)*cover
         -.077*hitch-(side===s?.436:.22)*stagger+(headShot?-.276:.154)*exposed
-      const z=(right?.636:.509)-(viper?.058:0)+.071*block-.042*low-(rush?.174:.319)*load-.145*stun+.042*sin(speed)*idle
+      const z=reach+.071*block-.042*low-(rush?.174:.319)*load-.145*stun+.042*sin(speed)*idle
         -.1*brace+(player?-.104:.081)*cover-(side===s?.03:.197)*stagger+float*(mantis&&right?.1:ghost?.105*switchStep*s:0)
         -(headShot?.491:.261)*exposed
       fist.rotation.set(-.24+(rise?1.144:1.69)*jab+.16*block+(rise?-.52:.54)*load+.64*down-.18*brace-.39*stagger,
@@ -332,7 +336,7 @@ export function createBoxer(id=0) {
       }
       fist.position.lerp(p.set(s*1.15,(player?.38:.35)*build,-.74),down)
       wrist.set(0,-.25*build,0).applyQuaternion(fist.quaternion).add(fist.position)
-      elbow.set(waist.position.x+s*((viper?.484:.642)*build+(sweep?.257:.141)*load+.17*stun-.11*block-.156*low+.21*stagger),
+      elbow.set(waist.position.x+s*((viper?.587:.642)*build+(sweep?.257:.141)*load+.17*stun-(viper?0:.11)*block-.156*low+.21*stagger),
         h+.27-viperLift*.72+load*(sweep?.385:high?.214:-.054)+.076*block-.182*stun-.17*low-.162*stagger+(headShot?-.061:.286)*exposed,
         stepZ+(right?.237:.103)-.227*load-.301*exposed)
         .lerp(p.lerpVectors(shoulderPos,wrist,.51).add(d.set((sweep?.328:.142)*s,rise?-.259:.003,-.058)),jab)
