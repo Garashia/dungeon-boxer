@@ -1,0 +1,179 @@
+import {foes,level,maxhp} from './data.js'
+const {round,min,max,sin,PI}=Math
+const clip=v=>min(1,max(0,v))
+export class Fight{
+ constructor(p,id,key,emit,assist=false){
+  const foe=foes[id]
+  this.p=p
+  this.id=id
+  this.key=key
+  this.emit=emit
+  this.assist=assist
+  this.max=this.hp=round((foe.hp+p.floor*8)*(1+.18*p.cycle))
+  this.sp=100
+  this.guard=foe.guard
+  this.state='intro'
+  this.time=1.35
+  this.over=''
+  this.freeze=0
+  this.hold=false
+  this.blocking=false
+  this.timer=this.turn=this.slip=this.slipCD=this.dir=this.lock=this.regen=this.stagger=0
+  this.hit=this.left=this.right=this.burst=this.dizzy=this.power=this.combo=this.comboTime=0
+  this.used=false;this.side=-1
+  this.high=true
+  this.anim={}
+  this.clean=this.counters=this.avoids=this.perfect=this.received=this.longest=0
+  this.last=0
+  this.buffer=null
+  this.punch=null
+  this.report=0
+ }
+ has(i){return this.p.skills.includes(i)}
+ change(state,time){this.state=state;this.time=time;this.full=time}
+ // One pending input, with a short expiry, helps clean alternating punches.
+ act(cmd){
+  if(this.over||this.state==='intro')return
+  if(cmd==='a'||cmd==='d'){
+   if(this.slipCD>0||this.stagger>0||this.sp<8||this.punch&&!this.punch.done)return
+   this.dir=cmd==='a'?-1:1
+   this.slip=this.has(10)?.56:.44
+   this.slipCD=.57;this.spend(8);this.emit('dodge')
+   return
+  }
+  if(this.lock>0||this.stagger>0||this.slip>.12){
+   this.buffer={cmd,until:this.timer+.15};return
+  }
+  if(!['j','k','u','i','l'].includes(cmd))return
+  const force=cmd==='l',hand='ju'.includes(cmd)?-1:1
+  if(force&&this.power<100){this.emit('empty');return}
+  const cost=force?0:(hand===1?19:12)-(this.has(5)?3:0)
+  if(this.sp<cost){this.emit('tired');return}
+  if(force)this.power=0
+  this.spend(cost);this.blocking=false
+  this.high=!'ui'.includes(cmd)
+  this.lock=force?.64:hand===1?.37:.275
+  this.punch={hand,force,duration:this.lock,done:false}
+  this.buffer=null
+  this.emit('punch')
+ }
+ spend(cost){this.sp-=cost;this.regen=.37}
+ hitFoe(){
+  let {hand,force}=this.punch
+  this.punch.done=true
+  let counter=this.state==='open'
+  let closed=!force&&!counter&&this.guard===+this.high
+  const alt=hand!==this.last&&this.comboTime>0&&this.combo>0
+  this.combo=closed?0:alt?this.combo+1:1
+  this.longest=max(this.longest,this.combo)
+  this.comboTime=.81
+  this.last=hand
+  let base=hand<0?8:13+(this.has(1)?3:0)
+  let dealt=closed?1+(this.has(2)?4:0):force?38+level(this.p):round((base+level(this.p)-1)*(alt?1.25+(this.has(3)?.25:0):1)*(counter?1.7+(this.has(11)?.4:0):1))
+  if(!closed){
+   this.clean++;if(counter)this.counters++
+   this.power=min(100,this.power+(force?0:9+(this.has(12)?5:0)))
+   this.hit=1;this.freeze=force?.101:counter?.068:.029
+   if(!counter)this.guard=+this.high
+   if(force){this.change('open',.87);this.dizzy=.85}
+  }
+  this.hp=max(0,this.hp-dealt)
+  this.emit(closed?'block':force?'burst':counter?'counter':'hit',dealt)
+  if(!this.hp)this.finish('win')
+ }
+ sequence(){
+  let seq=foes[this.id].pattern
+  if(this.id===5&&this.hp<this.max*.5)seq=['LH','RH+','RL*','LL','RH*','LH+']
+  return seq
+ }
+ startWind(){
+  const seq=this.sequence()
+  const move=seq[(this.turn+this.p.cycle)%seq.length]
+  const fake=move.includes('*')||(this.p.cycle>0&&this.turn%4===2)
+  this.actual=move[0]==='L'?-1:1
+  this.side=fake?-this.actual:this.actual
+  this.aim=move[1]==='H'
+  this.fake=fake
+  let duration=[1,.79,1.16,.78,.91,.81][this.id]-(move.includes('+')?.24:0)
+  duration+=fake?.46:0
+  this.change('wind',max(.47,duration-min(.12,this.p.cycle*.04))+(this.has(6)?.18:0)+(this.assist?.31:0))
+  this.emit(fake?'feint':'warning')
+ }
+ incoming(){
+  const heavy=!this.aim||this.id===2
+  const dmg=round((12+this.id*2+(heavy?5:0)+this.p.cycle*3)*(this.assist?.65:1))
+  let cost=heavy?32:19
+  if(this.has(7))cost/=2
+  if(this.slip>0&&this.dir===-this.side){
+   const perfect=this.slip>(this.has(10)?.56:.44)-.17
+   this.perfect+=+perfect;this.avoids++
+   this.power=min(100,this.power+(perfect?38:22));this.report=perfect?1.15:.82
+   this.emit(perfect?'perfect':'slipped')
+  }else if(this.blocking&&this.sp>=cost){
+   this.spend(cost)
+   this.report=.36;this.emit('guard')
+  }else{
+   this.p.hp=max(0,this.p.hp-dmg)
+   this.received+=dmg;this.stagger=.3;this.combo=0
+   this.punch=null;this.lock=0;this.left=this.right=0;this.report=0
+   this.freeze=.058;this.emit('hurt',dmg)
+   if(!this.p.hp)this.finish('loss')
+  }
+ }
+ finish(result){this.over=result;this.change(result,1.32);this.slip=0;this.blocking=false;this.emit(result==='win'?'ko':'loss')}
+ step(dt){
+  if(this.freeze>0){this.freeze-=dt;return}
+  this.time-=dt
+  for(let key of ['slip','slipCD','stagger','lock','regen','comboTime','dizzy'])this[key]=max(0,this[key]-dt)
+  if(this.state!=='intro'&&!this.over)this.timer+=dt
+  if(this.comboTime===0)this.combo=0
+  this.blocking=!this.over&&this.hold&&this.slip<=0&&this.lock<=0&&this.stagger<=0
+  if(!this.regen)this.sp=min(100,this.sp+dt*(this.blocking?8:32)*(this.has(4)?1.45:1))
+  this.hit=max(0,this.hit-dt*5)
+  if(this.punch){
+   const swing=this.punch
+   let progress=clip(1-this.lock/swing.duration)
+   let value=sin(PI/2*(progress<.42?progress/.42:(1-progress)/.58))
+   this.left=swing.hand<0?value:0;this.right=swing.hand>0?value:0
+   if(!this.over&&!swing.done&&progress>=.36)this.hitFoe()
+   if(!this.lock)this.punch=null
+  }
+  if(this.buffer){
+   if(this.timer>this.buffer.until)this.buffer=null
+   else if(!this.lock&&!this.stagger&&this.slip<=.12){let cmd=this.buffer.cmd;this.buffer=null;this.act(cmd)}
+  }
+  if(!this.used&&!this.over&&this.state!=='intro'){
+   const p=this.p
+   if(p.protocol===0 && p.hp<=maxhp(p)*.35){p.hp=min(maxhp(p),p.hp+22);this.used=true}
+   if(p.protocol===1 && this.sp<=14){this.sp+=50;this.used=true}
+   if(p.protocol===2 && this.perfect>0){this.power=min(100,this.power+42);this.used=true}
+   if(this.used)this.emit('protocol')
+  }
+  if(this.state==='wind'&&this.fake&&this.time<=this.full*.53){
+   this.side=this.actual;this.fake=false;this.emit('warning')
+  }
+  if(this.state==='strike'&&this.time<=.128&&!this.resolved){
+   this.resolved=true;this.incoming()
+  }
+  if(this.time<=0){
+   if(this.over){this.finished=true;return}
+   switch(this.state){
+    case 'intro':this.change('idle',1.16);this.emit('bell');break
+    case 'idle':this.startWind();break
+    case 'wind':this.change('strike',.21);this.resolved=false;break
+    case 'strike':{
+     this.turn++;const pattern=this.sequence()
+     this.chain=pattern[(this.turn+this.p.cycle)%pattern.length].includes('+')
+     this.guard=1-this.guard
+     if(this.report>0){this.change('open',this.chain?.26:this.report)}
+     else this.change('idle',this.chain?.19:.76)
+     break
+    }
+    case 'open':this.change('idle',this.chain?.09:.58);this.chain=false;break
+   }
+  }
+  const fraction=1-clip(this.time/(this.full||1))
+  this.anim={side:this.side,high:this.aim,wind:this.state==='wind'?fraction**.6:+(this.state==='strike'&&fraction<.5),
+   strike:this.state==='strike'?sin(PI*fraction)**.7:0,hit:this.hit,stun:this.state==='open'?.62:0,down:this.over==='win'?clip(fraction*1.7):0}
+ }
+}

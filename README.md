@@ -1,5 +1,7 @@
 # DUNGEON BOXER
 
+**[▶ ブラウザで遊ぶ  /  Play now](https://garashia.github.io/dungeon-boxer/)**
+
 一人称の3Dボクシングと方眼迷宮を組み合わせた、1人用のブラウザRPGです。全3階、6機種、9戦。日英切り替えはメニューの「言語」から。
 
 **Play** — Open `index.html` in a browser with WebGL 2 enabled. Click the menu in the lower right and choose **Language → EN**. Audio starts on the first interaction. All 3D models, fonts and audio synthesis are bundled. No server, external CDN or user account is required to play.

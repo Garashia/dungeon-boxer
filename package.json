@@ -1,0 +1,20 @@
+{
+  "name": "dungeon-boxer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test game/system.test.mjs",
+    "balance": "node game/balance.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "6.0.0",
+    "@fontsource/black-ops-one": "6.0.0",
+    "@fontsource/rajdhani": "6.0.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}

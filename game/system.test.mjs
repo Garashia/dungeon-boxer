@@ -1,0 +1,422 @@
+// Run with Node 22.7+ using: node --test system.test.mjs
+// These tests drive the same state machines as the browser, without a renderer.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Fight} from './fight.js'
+import {adjacent, canUnlock, cells, createSave, dirs, enemyLevel, floors, foes, level, maxhp, posKey, remaining, skills} from './data.js'
+
+const tick=1/120
+function until(b,predicate){
+  for(let frame=0;frame<1200;frame++){
+    if(predicate())return
+    b.step(tick)
+  }
+  assert.fail('Timed out in '+b.state+' waiting for '+predicate)
+}
+function encounter(id=0,{assist=false,cycle=0,unlocked=[],floor=0}={}){
+  const p=createSave(),events=[]
+  p.floor=floor
+  p.cycle=cycle
+  p.skills.push(...unlocked)
+  const b=new Fight(p,id,posKey(p),(name,value)=>events.push({name,value}),assist)
+  b.events=events
+  until(b,()=>b.state==='idle')
+  return b
+}
+function strike(b,cmd){
+  until(b,()=>!b.lock&&!b.stagger&&b.slip<=.12&&b.freeze<=0)
+  const hp=b.hp
+  b.act(cmd)
+  assert.ok(b.punch,'punch '+cmd+' should start')
+  until(b,()=>b.punch?.done)
+  return hp-b.hp
+}
+function firstAttack(b){
+  until(b,()=>b.state==='wind')
+  return b
+}
+function resolve(b){
+  until(b,()=>b.turn>0||b.over)
+  return b
+}
+function slip(b,delay=.02,wrong=false){
+  until(b,()=>b.state==='wind'&&!b.fake&&b.time<=delay)
+  b.act((b.side===-1)!==wrong?'d':'a')
+  return resolve(b)
+}
+function heldGuard(b){
+  b.hold=true
+  return resolve(b)
+}
+function near(a,b){
+  assert.ok(Math.abs(a-b)<1e-8,a+' differs from '+b)
+}
+
+test('Targeting the defended zone chips HP. A clean hit moves the guard and charges burst',()=>{
+  const b=encounter()
+  const chip=strike(b,'j')
+  assert.ok(chip>0)
+  assert.equal(b.events.at(-1).name,'block')
+  assert.equal(b.power,0)
+  assert.equal(b.combo,0)
+  const clean=strike(b,'u')
+  assert.ok(clean>chip)
+  assert.equal(b.events.at(-1).name,'hit')
+  assert.equal(b.guard,0)
+  assert.ok(b.power>0)
+  const power=b.power
+  assert.equal(strike(b,'i'),chip)
+  assert.equal(b.power,power)
+  assert.equal(b.combo,0)
+})
+
+test('Alternating hands to exposed zones builds a combo. Repeating the same hand resets it',()=>{
+  const b=encounter()
+  strike(b,'u')
+  const second=strike(b,'k')
+  assert.ok(second>strike(encounter(),'i'))
+  assert.equal(b.combo,2)
+  strike(b,'i')
+  assert.equal(b.combo,1)
+  assert.equal(b.longest,2)
+  until(b,()=>b.comboTime===0)
+  assert.equal(b.combo,0)
+})
+
+test('Input buffer accepts one late follow-up but drops an early command',()=>{
+  const b=encounter()
+  b.act('u')
+  b.act('k')
+  until(b,()=>!b.lock)
+  assert.equal(b.punch,null)
+  b.act('j')
+  until(b,()=>b.lock<.08)
+  b.act('i')
+  until(b,()=>b.punch?.hand===1)
+  assert.equal(b.high,false)
+  assert.equal(b.events.filter(e=>e.name==='punch').length,3)
+})
+
+test('Guard drains stamina, heavy attacks drain more, and Brace halves both costs',()=>{
+  const normal=heldGuard(encounter()),heavy=heldGuard(encounter(2))
+  for(const b of [normal,heavy]){
+    assert.equal(b.p.hp,maxhp(b.p))
+    assert.equal(b.received,0)
+    assert.equal(b.state,'open')
+    assert.ok(b.events.some(e=>e.name==='guard'))
+    const reduced=heldGuard(encounter(b.id,{unlocked:[7]}))
+    near(100-reduced.sp,(100-b.sp)/2)
+  }
+  assert.ok(heavy.sp<normal.sp)
+})
+
+test('Low stamina prevents attacks and cannot fully absorb an incoming blow',()=>{
+  const b=firstAttack(encounter())
+  b.sp=0
+  b.regen=2
+  b.act('k')
+  assert.equal(b.events.at(-1).name,'tired')
+  b.act('d')
+  assert.equal(b.slip,0)
+  heldGuard(b)
+  assert.ok(b.received>0)
+  assert.equal(b.state,'idle')
+  assert.equal(b.sp,0)
+})
+
+test('Correct late slip gives more burst and a longer opening than a regular slip',()=>{
+  const late=slip(encounter()),early=slip(encounter(),.21)
+  for(const b of [late,early]){
+    assert.equal(b.received,0)
+    assert.equal(b.avoids,1)
+    assert.equal(b.state,'open')
+  }
+  assert.equal(late.perfect,1)
+  assert.equal(early.perfect,0)
+  assert.ok(late.power>early.power)
+  assert.ok(late.time>early.time)
+  assert.ok(early.time>heldGuard(encounter()).time)
+})
+
+test('Slipping toward the fist or slipping too early fails. Afterimage extends the window',()=>{
+  const wrong=slip(encounter(),.02,true)
+  const early=slip(encounter(),.405)
+  for(const b of [wrong,early]){
+    assert.ok(b.received>0)
+    assert.equal(b.avoids,0)
+    assert.equal(b.combo,0)
+  }
+  const extended=slip(encounter(0,{unlocked:[10]}),.405)
+  assert.equal(extended.received,0)
+  assert.equal(extended.avoids,1)
+})
+
+test('During a counter opening either target connects. Reversal increases the counter damage',()=>{
+  const b=slip(encounter())
+  const counter=strike(b,b.guard?'j':'u')
+  assert.ok(counter>strike(encounter(),'u'))
+  assert.equal(b.counters,1)
+  assert.equal(b.events.at(-1).name,'counter')
+  const upgraded=slip(encounter(0,{unlocked:[10,11]}))
+  assert.ok(strike(upgraded,'j')>counter)
+})
+
+test('Burst requires a full meter, ignores guard, spends the meter once and opens a follow-up',()=>{
+  const b=encounter()
+  b.power=99
+  b.act('l')
+  assert.equal(b.events.at(-1).name,'empty')
+  assert.equal(b.punch,null)
+  assert.equal(b.power,99)
+  b.power=100
+  const damage=strike(b,'l')
+  assert.ok(damage>strike(encounter(),'i'))
+  assert.equal(b.events.at(-1).name,'burst')
+  assert.equal(b.power,0)
+  assert.equal(b.sp,100)
+  assert.equal(b.state,'open')
+  strike(b,'u')
+  assert.equal(b.counters,1)
+})
+
+test('Impact, Rupture, Chain, Charge and Lightweight change the advertised attack properties',()=>{
+  const base=encounter(),built=encounter(0,{unlocked:[1,2,3,4,5,12]})
+  assert.equal(strike(built,'i')-strike(base,'i'),3)
+  assert.equal(built.power-base.power,5)
+  assert.equal(built.sp-base.sp,3)
+  assert.ok(strike(built,'j')>strike(base,'j'))
+  assert.equal(strike(built,'k')-strike(base,'k'),4)
+  const cap=encounter(0,{unlocked:[10,12]})
+  cap.power=99
+  strike(cap,'u')
+  assert.equal(cap.power,100)
+})
+
+test('Breath increases stamina recovery, Read lengthens wind-up, assist also reduces damage',()=>{
+  function recovery(unlocked){
+    const b=encounter(0,{unlocked})
+    b.sp=25
+    for(let i=0;i<30;i++)b.step(tick)
+    return b.sp-25
+  }
+  near(recovery([4])/recovery([]),1.45)
+  const base=firstAttack(encounter()),read=firstAttack(encounter(0,{unlocked:[4,6]}))
+  const assisted=firstAttack(encounter(0,{assist:true}))
+  near(read.time-base.time,.18)
+  assert.ok(assisted.time>base.time)
+  assert.ok(resolve(assisted).received<resolve(base).received)
+})
+
+test('A feint reverses exactly once and the final telegraph gives the correct slip direction',()=>{
+  const b=firstAttack(encounter(3))
+  assert.equal(b.fake,true)
+  const announced=b.side
+  until(b,()=>!b.fake)
+  assert.equal(b.state,'wind')
+  assert.equal(b.side,-announced)
+  assert.equal(b.side,b.actual)
+  assert.deepEqual(b.events.map(e=>e.name),['bell','feint','warning'])
+  slip(b)
+  assert.equal(b.perfect,1)
+})
+
+test('KO and defeat stop input, emit one result each, and reach the finished state',()=>{
+  const win=encounter(),loss=encounter()
+  win.hp=1
+  strike(win,'u')
+  loss.p.protocol=2
+  loss.p.hp=1
+  resolve(loss)
+  assert.equal(win.hp,0)
+  assert.equal(loss.p.hp,0)
+  for(const [b,result,event] of [[win,'win','ko'],[loss,'loss','loss']]){
+    assert.equal(b.over,result)
+    const count=b.events.length
+    b.act('j')
+    b.act('a')
+    until(b,()=>b.finished)
+    assert.equal(b.events.length,count)
+    assert.equal(b.events.filter(e=>e.name===event).length,1)
+  }
+})
+
+test('All enemy patterns are playable; the boss changes its first move below half HP',()=>{
+  for(const [id,foe] of foes.entries()){
+    const b=encounter(id)
+    for(const [turn,move] of foe.pattern.entries()){
+      b.turn=turn
+      b.startWind()
+      assert.match(move,/^[LR][HL][*+]?$/)
+      assert.equal(b.actual,move[0]==='L'?-1:1)
+      assert.equal(b.aim,move[1]==='H')
+      assert.equal(b.fake,move.includes('*'))
+      assert.ok(b.time>0)
+    }
+  }
+  const boss=firstAttack(encounter(5))
+  const first=boss.actual
+  boss.hp=Math.floor(boss.max*.49)
+  boss.startWind()
+  assert.notEqual(boss.actual,first)
+  assert.ok(encounter(5,{cycle:1}).max>boss.max)
+})
+
+test('Level thresholds, Plating and later cycles update character and enemy stats',()=>{
+  const p=createSave()
+  const initial=maxhp(p)
+  p.xp=99
+  assert.equal(level(p),1)
+  p.xp++
+  assert.equal(level(p),2)
+  assert.ok(maxhp(p)>initial)
+  const upgraded=maxhp(p)
+  p.skills.push(7,8)
+  assert.equal(maxhp(p),upgraded+30)
+  const rank=enemyLevel(p,0)
+  p.cycle++
+  assert.ok(enemyLevel(p,0)>rank)
+  assert.deepEqual(createSave().skills,[0])
+})
+
+// Check actual reachability from each spawn, with undefeated bots and locked
+// lifts as obstacles. A bot can be challenged only from a reachable neighbour.
+test('Each floor can be cleared in order, including all caches, repairs and the final lift',()=>{
+  const p=createSave(),seen=new Set()
+  for(const [i,floor] of floors.entries()){
+    p.floor=i
+    const label=floor.name[1]
+    const starts=cells(floor,/@/),exits=cells(floor,/>/),bots=cells(floor,/\d/)
+    assert.equal(starts.length,1,label)
+    assert.equal(exits.length,1,label)
+    if(!i)assert.equal(posKey(p),posKey(p,starts[0].x,starts[0].y))
+    assert.equal(remaining(p),bots.length)
+    assert.ok(floor.map.every(row=>row.length===floor.map[0].length))
+    assert.equal(bots.filter(b=>b.v==='5').length,i===2?1:0)
+    function explore(){
+      const queue=[starts[0]],visited=new Set([posKey(p,starts[0].x,starts[0].y)])
+      const targets=new Set()
+      for(const {x,y} of queue){
+        for(const [dx,dy] of dirs){
+          const nx=x+dx,ny=y+dy,v=floor.map[ny]?.[nx],key=posKey(p,nx,ny)
+          if(!v||v==='#'||visited.has(key))continue
+          if(v==='>'&&remaining(p))continue
+          if(/\d/.test(v)&&!p.done[key]){
+            if(v!=='5'||remaining(p)===1)targets.add(key)
+            continue
+          }
+          visited.add(key)
+          queue.push({x:nx,y:ny})
+        }
+      }
+      return {visited,targets}
+    }
+    for(let left=bots.length;left;left--){
+      const {targets}=explore()
+      assert.ok(targets.size>0,label+' has '+left+' unreachable opponents')
+      p.done[targets.values().next().value]=true
+      assert.equal(remaining(p),left-1)
+    }
+    const {visited}=explore()
+    for(const {x,y} of cells(floor,/[C+>]/))assert.ok(visited.has(posKey(p,x,y)),label+' at '+x+','+y)
+    bots.forEach(({v})=>seen.add(+v))
+  }
+  assert.deepEqual([...seen].sort(),foes.map((_,id)=>id))
+})
+
+test('Skill board starts at Core, uses orthogonal edges and spends exactly the listed LP',()=>{
+  const p=createSave()
+  assert.deepEqual(p.skills,[0])
+  assert.equal(skills[0][2],0)
+  assert.equal(new Set(skills.map(([x,y])=>x+','+y)).size,skills.length)
+  // Exhaust all single-node connections, including both directions and diagonals.
+  for(const [from,[x,y]] of skills.entries()){
+    for(const [to,[u,v,cost]] of skills.entries()){
+      const neighbour=Math.abs(x-u)+Math.abs(y-v)===1
+      const state={skills:[from],lp:cost}
+      assert.equal(adjacent(state,to),neighbour)
+      assert.equal(canUnlock(state,to),neighbour)
+      state.lp=cost-1
+      assert.equal(canUnlock(state,to),false)
+    }
+  }
+  p.lp=skills.reduce((sum,s)=>sum+s[2],0)
+  while(p.skills.length<skills.length){
+    const next=skills.findIndex((_,i)=>canUnlock(p,i))
+    assert.ok(next>0,'Every license should be accessible from Core')
+    const cost=skills[next][2]
+    assert.ok(Number.isInteger(cost)&&cost>0)
+    p.lp-=cost
+    p.skills.push(next)
+    assert.equal(canUnlock(p,next),false,'Cannot repurchase an acquired node')
+  }
+  assert.equal(p.lp,0)
+})
+
+test('Upcoming chain timing follows the cycle offset and the active boss phase',()=>{
+  const first=heldGuard(encounter(1))
+  const second=heldGuard(encounter(1,{cycle:1}))
+  assert.equal(first.chain,true)
+  assert.equal(second.chain,false)
+  assert.ok(first.time<second.time)
+  const boss=encounter(5)
+  boss.hp=Math.floor(boss.max*.49)
+  heldGuard(boss)
+  assert.equal(boss.chain,true)
+  assert.equal(heldGuard(encounter(5)).chain,false)
+})
+
+test('Each automatic protocol activates only once in a fight and only on its own condition',()=>{
+  const heal=encounter()
+  heal.p.protocol=0
+  const threshold=Math.floor(maxhp(heal.p)*.35)
+  heal.p.hp=threshold+1
+  heal.step(tick)
+  assert.equal(heal.used,false)
+  heal.p.hp=threshold
+  heal.step(tick)
+  assert.equal(heal.p.hp,threshold+22)
+  heal.p.hp=threshold
+  heal.step(tick)
+  assert.equal(heal.p.hp,threshold)
+  const stamina=encounter()
+  stamina.p.protocol=1
+  stamina.regen=.5
+  stamina.sp=14
+  stamina.step(tick)
+  assert.equal(stamina.sp,64)
+  stamina.sp=12
+  stamina.step(tick)
+  assert.equal(stamina.sp,12)
+  const meter=encounter()
+  meter.p.protocol=2
+  slip(meter)
+  assert.equal(meter.power,slip(encounter()).power+42)
+  for(const b of [heal,stamina,meter]){
+    assert.ok(b.used)
+    assert.equal(b.events.filter(e=>e.name==='protocol').length,1)
+  }
+})
+
+// A deterministic playback using public controls. No HP edits, unlocked skills,
+// event injection or direct calls to damage resolution in this test.
+test('All six opponents can be defeated by reading tells and countering at 30, 60 and 144 fps',()=>{
+  for(const fps of [30,60,144]){
+    for(const [id,foe] of foes.entries()){
+      const p=createSave()
+      p.floor=floors.findIndex(f=>f.map.some(row=>row.includes(String(id))))
+      const b=new Fight(p,id,'practice',()=>{})
+      for(let frame=0;!b.over&&frame<fps*120;frame++){
+        if(b.state==='wind'&&!b.fake&&b.time<.06)b.act(b.side===-1?'d':'a')
+        if(b.state==='open'&&b.stagger<=0&&!b.lock&&b.sp>=19&&b.slip<=.12){
+          b.act(b.power>=100?'l':b.last===1?'j':'k')
+        }
+        b.step(1/fps)
+      }
+      const context=foe.name[1]+' at '+fps+' fps'
+      assert.equal(b.over,'win',context)
+      assert.ok(b.counters>0,context)
+      assert.ok(b.avoids>0,context)
+      assert.ok(p.hp>0,context)
+    }
+  }
+})
