@@ -5,7 +5,7 @@ export const step=4.8
 const geometry=new T.BoxGeometry(1,1,1), plane=new T.PlaneGeometry(1,1), pipe=new T.CylinderGeometry(1,1,1,12)
 function paint(n,fn) {
  const canvas=document.createElement('canvas');canvas.width=canvas.height=n
- const c=canvas.getContext('2d')
+ const c=canvas.getContext('2d',{willReadFrequently:true})
  let seed=61
  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
  const rect=(s,...p)=>{c.fillStyle=s;c.fillRect(...p)}

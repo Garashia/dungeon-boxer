@@ -288,7 +288,7 @@ function result(){
  if(over==='win')audio.play(win.level?'level':'win')
 }
 function action(a){
- if(!a)return
+ if(!a||b?.over)return
  if(a==='mute'){opt.mute=!opt.mute;audio.setMute(opt.mute);audio.unlock();if(!b)save();show();return}
  if(a==='close'||a==='menu'){
   if(panel==='loss'||panel==='win'){dialog('');return}
@@ -346,6 +346,7 @@ function liftFinger(e){if(b&&pointerGuard===e.pointerId){b.hold=false;pointerGua
 document.addEventListener('pointerup',liftFinger);document.addEventListener('pointercancel',liftFinger)
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.altKey||e.metaKey||!view)return
+ if(panel&&e.target.closest?.('#modal button')&&['Enter','Space'].includes(e.code))return
  const a=({ArrowUp:'w',ArrowLeft:'a',ArrowDown:'s',ArrowRight:'d',Space:'space',KeyV:'mute',Escape:'menu',Enter:'f',Slash:'help'})[e.code]||e.code.replace('Key','').toLowerCase()
  if(!['space','menu','mute','help',...'wasdqefjkuilgmr'].includes(a))return
  e.preventDefault();if(e.repeat)return
@@ -353,7 +354,11 @@ document.addEventListener('keydown',e=>{
  if(!panel&&!b&&'wsqe'.split('').includes(a)){held=a;heldDelay=.2}
  press(a)
 })
-document.addEventListener('keyup',e=>{if(e.code==='Space'&&b)b.hold=false;held=''})
+document.addEventListener('keyup',e=>{
+ if(e.code==='Space'&&b)b.hold=false
+ const key=({ArrowUp:'w',ArrowDown:'s'})[e.code]||e.code.replace('Key','').toLowerCase()
+ if(key===held)held=''
+})
 function pause(){held='';if(b&&!b.over&&!panel)dialog('menu')}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 window.addEventListener('blur',pause)
@@ -378,7 +383,7 @@ async function boot(){
   view=createView($('view'));audio.setMute(opt.mute)
   observe();show();view.draw(p,b,0,opt.reduce);last=performance.now();requestAnimationFrame(frame)
  }catch(e){
-  $('game').innerHTML='<section class="error">DUNGEON BOXER<br>起動できません。WebGL 2 を有効にして再読み込みしてください。<br>Enable WebGL 2 and reload.</section>';console.error(e)
+  $('game').innerHTML='<section class="error">DUNGEON BOXER<br>描画を開始できません。ブラウザを更新して再読み込みしてください。<br>Could not start the renderer. Update your browser and reload.</section>';console.error(e)
  }
 }
 boot()

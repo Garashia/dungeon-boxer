@@ -4,7 +4,7 @@
 
 一人称の3Dボクシングと方眼迷宮を組み合わせた、1人用のブラウザRPGです。全3階、6機種、9戦。日英切り替えはメニューの「言語」から。
 
-**Play** — Open `index.html` in a browser with WebGL 2 enabled. Click the menu in the lower right and choose **Language → EN**. Audio starts on the first interaction. All 3D models, fonts and audio synthesis are bundled. No server, external CDN or user account is required to play.
+**Play** — Open `index.html` in a modern browser. Three.js runs via WebGL 2, with automatic CPU rendering if unavailable. Click the menu in the lower right and choose **Language → EN**. Audio starts on the first interaction. All 3D models, fonts and audio synthesis are bundled. No server, external CDN or user account is required to play.
 
 ## 最初の試合
 
@@ -30,7 +30,7 @@ F で交戦。相手が顔を守る間に I で右のボディを入れ、守り
 - [調査メモ](game/RESEARCH.md) に参考作と研究の根拠、仮説を記載しました。
 - Node.js 22 以降で `npm ci`、`npm test`、`npm run balance`、`npm run build` の順で実行します。ビルド結果はルートの `index.html` です。
 - `game/main.js` が探索とUI、`fight.js` が戦闘、`data.js` が階層と機体・スキル情報です。`view.js`、`station.js`、`boxer.js`、`gloves.js` が3D描画、`sound.js` がWeb Audioの音響です。
-- 自動操作の比較は試合を楽しめるかどうかの測定を含みません。ブラウザのソフトウェア描画では動作が遅くなる場合があります。
+- 自動操作の比較は試合を楽しめるかどうかの測定を含みません。WebGL 2 が無効な場合は同一モデルを CPU で描画します。光沢や粒子表現を簡略化しており、低速端末では動作が遅くなる場合があります。GPU による描画が不安定な場合は、URL の末尾に `?renderer=cpu` を付けて切り替えられます。
 
 ## GitHub Pages
 

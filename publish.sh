@@ -15,7 +15,7 @@ folder="$(mktemp -d)"
 trap 'rm -rf -- "$folder"' EXIT
 mkdir -p "$folder/game"
 cp index.html README.md DungeonBoxer-Design.pdf THIRD_PARTY.txt package.json package-lock.json build.mjs .nojekyll .gitignore publish.sh "$folder/"
-for name in boxer.js data.js fight.js gloves.js icons.js index.src.html main.js sound.js station.js style.css view.js balance.mjs system.test.mjs RESEARCH.md; do
+for name in boxer.js data.js fight.js gloves.js icons.js index.src.html main.js software.js sound.js station.js style.css view.js balance.mjs system.test.mjs RESEARCH.md; do
   cp "game/$name" "$folder/game/"
 done
 git -C "$folder" init -b main

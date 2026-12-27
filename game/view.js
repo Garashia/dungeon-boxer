@@ -1,11 +1,14 @@
 import * as T from 'three'
+import {software} from './software.js'
 import {createBoxer} from './boxer.js'
 import {createGloves} from './gloves.js'
 import {createStation,step,shadowMap} from './station.js'
 import {floors,dirs,posKey,cells} from './data.js'
 const {PI,sin,cos,abs,max,min}=Math,Q=PI/2, sat=x=>max(0,min(1,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x)
 export function createView(canvas){
- const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
+ const options={antialias:true,alpha:false,powerPreference:'high-performance'}
+ const gl=new URLSearchParams(location.search).get('renderer')==='cpu'?null:canvas.getContext('webgl2',options)
+ const renderer=gl?new T.WebGLRenderer({canvas,context:gl,...options}):software(canvas)
  let quality=1,slow=0,prev=0
  renderer.autoClear=false
  const scene=new T.Scene(),front=new T.Scene(),cam=new T.PerspectiveCamera(61,1,.04,34),fistCam=new T.PerspectiveCamera(60,1,.01,8)
@@ -84,7 +87,7 @@ export function createView(canvas){
   shake=max(0,shake-dt*6.5);kick=max(0,kick-dt*5);flash=max(0,flash-dt*7)
   const vibe=reduce?0:1,amp=vibe*shake
   cam.position.set(ax*step+dx*dis-dy*slip*.36+amp*sin(t*90)*.045,
-   1.66+.07*close+vibe*(.01*sin(t*1.9)+walk*.036-abs(slip)*.073+amp*.069*cos(t*120)),
+   1.66+.07*close+vibe*((gl?.01:0)*sin(t*1.9)+walk*.036-abs(slip)*.073+amp*.069*cos(t*120)),
    ay*step+dy*dis+dx*slip*.36+amp*cos(t*82)*.064)
   cam.rotation.set(-.068-.045*close+amp*.031*cos(t*73),yaw+slip*.077,-slip*.08*vibe+amp*sin(t*45)*.035,'YXZ')
   cam.fov=61+wide*10+kick*3*vibe;cam.updateProjectionMatrix();turnLight(yaw)
