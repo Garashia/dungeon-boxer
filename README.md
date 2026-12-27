@@ -22,15 +22,42 @@ F で交戦。最初の相手の初手は、画面左から来る顔へのパン
 
 **フェイントの見分け方**　矢印は現在の構えに応じて変わります。肩が一度沈んだら反対の拳にも注目してください。G で「見切り」か「軽量化」の隣にある「看破」を2 LPで取得すると、出始めに黄色の文字と専用音でフェイントを予告します。「見切り」だけでは予告は出ません。
 
-通常の打ち分けは **I → J → I → J** から。右で胴を打ち、守りが下がったら左で顔を狙います。拳が当たって動きが止まった間に、次の一発を予約できます。最後に押した一つが残ります。
+## ランクを上げて威力を伸ばす
+
+**スタミナを廃止しました。** 敵に顔打ちを防がれたら、拳が止まっている間に U / I で次の胴打ちを予約できます。最後に押した一つが残り、腕が戻れば次の拳が出ます。防がれると HIT は途切れますが、その一打によるランクの減点はありません。
+
+| ランク | D | C | B | A | S | SS | SSS |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 必要な得点 | 0 | 10 | 24 | 40 | 60 | 80 | 100 |
+| 威力倍率 | ×1.00 | ×1.08 | ×1.16 | ×1.24 | ×1.36 | ×1.48 | ×1.60 |
+
+各試合は D から始まり、**昇格を決めた一発から**威力が上がります。通常の有効打は6点。前の有効打と違う手、違う高さ、反撃にはそれぞれ4点を加算。迎撃、ライジングアッパー、バーストは各22点です。ただし、同じ技を続けると0点、二つ前の技に戻ると2点です。通常打は左右と高さの組み合わせで区別します。
+
+最初の敵が顔を守る間に **I → J → U → K** を試してください。右胴、左顔、左胴、右顔の順で4種類の拳を使えます。最初に青い輪を待てば、右胴が迎撃に変わります。
 
 有効打を約0.81秒以内につなぐと、ストレートからフック、アッパー、踏み込む強打へと動きが変わります。さらに続けばフックに戻ります。画面が止まっている時間は数えません。同じ手でも軌道は変わりますが、HIT数と連打倍率は左右交互に当てると伸びます。相手に防がれるか、自分が被弾すると途切れます。
+
+得点から1.8秒後に毎秒10点ずつ下がります。相手が拳を引いてから打ち終わるまでと、ヒットストップ中は時計が止まるので、相手の動きを読んでから反撃できます。直撃は25点減。ガードで防げばこの減点はありません。直撃を受けたときと、自然減少で0点に戻ったときは技の履歴が消えます。
+
+**以前のセーブを使う場合**　取得済みの能力は同じマスに残ります。「呼吸」は維持時間を3秒に延長。「軽量化」は左右と上下を同時に変える通常打に3点加算します（直近2打の繰り返しを除く）。「堅守」は重い拳を完全にガードできます。自動支援の2番目は、得点を持った状態で直撃を受けたときに一度だけ減点を防ぎます。
+
+<details>
+<summary>初戦で SSS を狙う手順（攻略情報）</summary>
+
+1. 初期状態のまま F で交戦。最初の青い輪を待って U で迎撃します。
+2. 体勢を崩した相手に J → K → U と続けます。命中時に次の拳を一つずつ予約すると間に合いやすくなります。ここで S、バーストは51%です。
+3. 次の顔打ちを引き付け、S キーか ↓ で潜ります。頭上を通った直後に K でアッパーを返すと SS、バーストは100%になります。
+4. L でバーストを当てると SSS で KO です。レベルや取得スキルが変わると、途中で倒し切る場合があります。
+
+</details>
+
+**Rank and damage** — Punch, block and evade freely. Even a blocked punch lets you queue the next one. Switch hands and targets, intercept, duck into a rising uppercut and finish with Burst. Rank goes from D to SSS, boosting clean hits up to ×1.60. Repeating the last move earns no points. Returning to the move from two hits ago earns only two. Incoming wind-ups and strikes pause rank decay.
 
 **Try the first fight** — Press F and wait for the first high punch. Hit the blue ring on the body with U or I to intercept, or duck late with S / ↓ and fire a rising uppercut with J or K. You can also slip right with D. The arrow follows the current stance and may reverse. Unlock Scout for 2 LP next to Read or Lightweight to identify feints early. Use Reduce motion to keep the first-person view throughout the fight.
 
 ## 戦闘操作
 
-戦闘では矢印の方向に合わせて、A / D、← / → または画面上の回避ボタンを押します。**回避はスタミナ（ST）が0でも使えます。** 短押しでも長押しでもSTを消費せず、自然回復も遅れません。
+戦闘では矢印の方向に合わせて、A / D、← / → または画面上の回避ボタンを押します。Space でガードすると、通常の攻撃は防げます。胴打ちとフロスト・ウォールの全打撃はガードしても被害の25%を受けます（端数切り上げ）。「堅守」を取るとこれも防げます。
 
 押し続けると同じ方向への回避が最長5秒続きます。5秒を過ぎたら一度離して押し直します。長押し中でもパンチを出せば回避を解いて反撃できます。
 
@@ -43,9 +70,9 @@ F で交戦。最初の相手の初手は、画面左から来る顔へのパン
 | 戦う・回収・リフト | F / Enter | Interact |
 | 左右の顔打ち | J / K | Left / right to head |
 | 左右の胴打ち | U / I | Left / right to body |
-| 左右へ回避 | A / D または ← / → | Tap to slip or hold for up to 5 seconds. Works at zero stamina and never delays recovery. Release and press again to repeat. |
+| 左右へ回避 | A / D または ← / → | Tap to slip or hold for up to 5 seconds. Release and press again to repeat. |
 | 顔への拳をくぐる | S / ↓ | Tap to duck a high punch. Follow with J or K for a rising uppercut. |
-| ガード | Space 長押し | Hold to block |
+| ガード | Space 長押し | Hold to block. Heavy attacks deal 25% damage through guard until you learn Brace. |
 | バースト | L | Burst at 100% |
 | マップ・スキル盤・図鑑 | M / G / R | Map, skills, field notes |
 | メニュー・操作説明・消音 | Esc / slash / V | Pause, help, mute |
@@ -54,9 +81,9 @@ F で交戦。最初の相手の初手は、画面左から来る顔へのパン
 
 ## 設計と検証
 
-- [設計書と調査編](DungeonBoxer-Design.pdf) にマップ、対戦相手、時間判定、LP と育成、検証結果、出典とプレイテスト案を収録しています。S09〜S10 で拳の加速、ヒットストップ、連打の演出、S11〜S12 で攻略資料の調査、フェイントの読み方、迎撃と潜るタイミングを解説します。攻略情報を含みます。
+- [設計書と調査編](DungeonBoxer-Design.pdf) にマップ、対戦相手、時間判定、LP と育成、検証結果、出典とプレイテスト案を収録しています。S09〜S10 は打撃演出、S11〜S12 は攻略資料の調査と迎撃・潜り、S13〜S14 はランクの得点と初戦の実例を解説します。攻略情報を含みます。
 - [調査メモ](game/RESEARCH.md) に参考作と研究の根拠、仮説を記載しました。
-- Node.js 22 以降で `npm ci`、`npm test`、`npm run balance`、`npm run build` の順で実行します。ビルド結果はルートの `index.html` です。
+- Node.js 22 以降で `npm ci`、`npm test`、`npm run balance -- --rank`、`npm run build` の順で実行します。戦闘の比較には機体ごとに5つの入力方針を用います。ビルド結果はルートの `index.html` です。
 - `game/main.js` が探索とUI、`fight.js` が戦闘、`data.js` が階層と機体・スキル情報です。`strike.js` が打撃の軌道と停止時間、`impact.js` が命中演出、`view.js`、`station.js`、`boxer.js`、`gloves.js`、`arena.js`、`ringside.js` が3D描画、`sound.js` がWeb Audioの音響です。
 - 自動操作の比較は試合を楽しめるかどうかの測定を含みません。WebGL 2 が無効な場合は同一モデルを CPU で描画します。光沢や粒子表現を簡略化しており、低速端末では動作が遅くなる場合があります。GPU による描画が不安定な場合は、URL の末尾に `?renderer=cpu` を付けて切り替えられます。
 

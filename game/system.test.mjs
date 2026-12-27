@@ -97,29 +97,54 @@ test('Input buffer accepts one late follow-up but drops an early command',()=>{
   assert.equal(b.events.filter(e=>e.name==='punch').length,3)
 })
 
-test('Guard drains stamina, heavy attacks drain more, and Brace halves both costs',()=>{
-  const normal=heldGuard(encounter()),heavy=heldGuard(encounter(2))
-  for(const b of [normal,heavy]){
-    assert.equal(b.p.hp,maxhp(b.p))
-    assert.equal(b.received,0)
-    assert.equal(b.state,'open')
-    assert.ok(b.events.some(e=>e.name==='guard'))
-    const reduced=heldGuard(encounter(b.id,{unlocked:[7]}))
-    near(100-reduced.sp,(100-b.sp)/2)
+test('Guard fully stops light attacks. Heavy punches chip one quarter unless Brace is equipped',()=>{
+  for(const id of [0,1,2,4]){
+    const guard=heldGuard(encounter(id)),unblocked=resolve(encounter(id))
+    const chip=id<2?0:Math.ceil(unblocked.received/4)
+    assert.equal(guard.p.hp,maxhp(guard.p)-chip)
+    assert.equal(guard.received,chip)
+    assert.equal(guard.state,'open')
+    assert.ok(guard.events.some(e=>e.name==='guard'))
+    const braced=heldGuard(encounter(id,{unlocked:[7]}))
+    assert.equal(braced.received,0)
+    assert.equal(braced.p.hp,maxhp(braced.p))
   }
-  assert.ok(heavy.sp<normal.sp)
+  near(heldGuard(encounter()).time,.36)
 })
 
-test('Low stamina prevents attacks and cannot fully absorb an incoming blow',()=>{
-  const b=firstAttack(encounter())
-  b.sp=0
-  b.regen=2
-  b.act('k')
-  assert.equal(b.events.at(-1).name,'tired')
+test('Guarding a heavy hit preserves rank and protection but chip alone can end the match',()=>{
+  const b=encounter(2)
+  b.p.protocol=1
+  strike(b,'u')
   heldGuard(b)
   assert.ok(b.received>0)
-  assert.equal(b.state,'idle')
-  assert.equal(b.sp,0)
+  assert.equal(b.style,6)
+  assert.equal(b.used,false)
+  const fragile=encounter(2)
+  fragile.p.protocol=1
+  fragile.p.hp=1
+  heldGuard(fragile)
+  assert.equal(fragile.p.hp,0)
+  assert.equal(fragile.over,'loss')
+  assert.equal(fragile.events.filter(e=>e.name==='loss').length,1)
+})
+
+test('Six blocked right crosses can immediately chain into a queued body hit at D rank',()=>{
+  const b=encounter(2)
+  b.act('k')
+  for(let i=0;i<6;i++){
+    until(b,()=>b.punch?.done)
+    assert.equal(b.impact.kind,'block')
+    assert.equal(b.style,0)
+    assert.equal(b.power,0)
+    b.act(i===5?'u':'k')
+    until(b,()=>b.punch&&!b.punch.done)
+  }
+  until(b,()=>b.punch?.done)
+  assert.equal(b.impact.kind,'hit')
+  assert.equal(b.clean,1)
+  assert.equal(b.events.filter(e=>e.name==='punch').length,7)
+  assert.equal(b.hp,b.max-6-8)
 })
 
 test('Correct late slip gives more burst and a longer opening than a regular slip',()=>{
@@ -171,17 +196,15 @@ test('Burst requires a full meter, ignores guard, spends the meter once and open
   assert.ok(damage>strike(encounter(),'i'))
   assert.equal(b.events.at(-1).name,'burst')
   assert.equal(b.power,0)
-  assert.equal(b.sp,100)
   assert.equal(b.state,'open')
   strike(b,'u')
   assert.equal(b.counters,1)
 })
 
-test('Impact, Rupture, Chain, Charge and Lightweight change the advertised attack properties',()=>{
-  const base=encounter(),built=encounter(0,{unlocked:[1,2,3,4,5,12]})
+test('Impact, Rupture, Chain and Charge change the advertised attack properties',()=>{
+  const base=encounter(),built=encounter(0,{unlocked:[1,2,3,12]})
   assert.equal(strike(built,'i')-strike(base,'i'),3)
   assert.equal(built.power-base.power,5)
-  assert.equal(built.sp-base.sp,3)
   assert.ok(strike(built,'j')>strike(base,'j'))
   assert.equal(strike(built,'k')-strike(base,'k'),4)
   const cap=encounter(0,{unlocked:[10,12]})
@@ -190,14 +213,158 @@ test('Impact, Rupture, Chain, Charge and Lightweight change the advertised attac
   assert.equal(cap.power,100)
 })
 
-test('Breath increases stamina recovery, Read lengthens wind-up, assist also reduces damage',()=>{
-  function recovery(unlocked){
-    const b=encounter(0,{unlocked})
-    b.sp=25
-    for(let i=0;i<30;i++)b.step(tick)
-    return b.sp-25
+test('Changing hand, level or both earns distinct points. Lightweight rewards a full change only',()=>{
+  for(const [second,expected] of [['i',14],['j',14],['k',18]]){
+    for(const lightweight of [false,true]){
+      const b=encounter(0,{unlocked:lightweight?[4,5]:[]})
+      strike(b,'u')
+      assert.equal(b.impact.gain,6)
+      assert.equal(b.rank,0)
+      b.change('open',1)
+      strike(b,second)
+      assert.equal(b.impact.gain,expected+(lightweight&&second==='k'?3:0))
+    }
   }
-  near(recovery([4])/recovery([]),1.45)
+})
+
+test('The threshold-crossing punch already gets the new damage multiplier, through SSS',()=>{
+  const b=encounter(5)
+  assert.equal(b.bestRank,0)
+  assert.equal(b.multiplier,1)
+  b.change('open',6)
+  // Right counter 22, then 17 and 28 on alternating counters, before rank.
+  for(const [cmd,points,grade,factor,base] of [
+    ['i',10,1,1.08,22],['j',28,2,1.16,17],['k',42,3,1.24,28],
+    ['u',60,4,1.36,17],['i',74,4,1.36,28],['j',92,5,1.48,17],
+    ['k',100,6,1.60,28],['u',100,6,1.60,17]
+  ]){
+    const old=b.rank
+    assert.equal(strike(b,cmd),Math.round(base*factor))
+    near(b.style,points)
+    assert.equal(b.rank,grade)
+    assert.equal(b.bestRank,grade)
+    near(b.multiplier,factor)
+    assert.equal(b.impact.rank,grade)
+    assert.equal(b.impact.promoted,grade>old)
+    near(b.impact.multiplier,factor)
+  }
+  b.change('idle',12)
+  until(b,()=>b.rank===5)
+  assert.equal(b.bestRank,6)
+})
+
+test('Two timed intercepts and varied counters reach SSS against Frost Wall with no upgrades',()=>{
+  const b=encounter(2,{floor:1})
+  for(let n=0;n<2;n++){
+    until(b,()=>b.aperture&&b.time<.32)
+    for(const cmd of ['k','u','i','j'])strike(b,cmd)
+    assert.equal(b.intercepts,n+1)
+    assert.equal(b.bestRank,n===0?4:6)
+  }
+  assert.equal(b.over,'win')
+  assert.equal(b.received,0)
+  assert.equal(b.impact.rank,6)
+})
+
+test('The last two successful moves determine repetition. Repeating a move cannot refresh the hold',()=>{
+  const b=encounter(5)
+  b.change('open',5)
+  strike(b,'i')
+  const hold=b.styleHold
+  strike(b,'i')
+  assert.equal(b.impact.gain,0)
+  assert.ok(b.styleHold<hold)
+  assert.equal(b.combo,1)
+  strike(b,'j')
+  assert.equal(b.impact.gain,18)
+  strike(b,'i')
+  assert.equal(b.impact.gain,2)
+  assert.equal(b.combo,3)
+  near(b.style,30)
+  near(b.styleHold,hold)
+})
+
+test('Blocking ends the combo but preserves history. Rank cannot amplify chip damage',()=>{
+  for(const [unlocked,chip] of [[[],1],[[1,2],5]]){
+    const b=encounter(0,{unlocked})
+    strike(b,'u')
+    strike(b,'k')
+    near(b.style,20)
+    assert.equal(strike(b,'j'),chip)
+    assert.equal(b.combo,0)
+    assert.equal(b.impact.gain,0)
+    near(b.style,20)
+    assert.ok(b.styleHold<1.8)
+    strike(b,'u')
+    assert.equal(b.impact.gain,2)
+    assert.equal(b.combo,1)
+  }
+})
+
+test('Burst is a distinct move, uses rank and cannot farm points on a repeat',()=>{
+  const b=encounter(5)
+  b.power=100
+  assert.equal(strike(b,'l'),Math.round(39*1.08))
+  assert.equal(b.impact.gain,22)
+  b.power=100
+  assert.equal(strike(b,'l'),Math.round(39*1.08))
+  assert.equal(b.impact.gain,0)
+  assert.equal(b.style,22)
+  strike(b,'k')
+  assert.equal(b.impact.gain,10)
+  b.power=100
+  strike(b,'l')
+  assert.equal(b.impact.gain,2)
+})
+
+test('Breath delays rank decay. Zero points clear history and hitstop does not shorten the hold',()=>{
+  for(const [unlocked,hold] of [[[],1.8],[[4],3]]){
+    const b=encounter(0,{unlocked})
+    strike(b,'u')
+    b.change('idle',10)
+    near(b.styleHold,hold)
+    b.step(b.freeze)
+    for(let n=0;n<hold*120;n++)b.step(tick)
+    near(b.style,6)
+    for(let n=0;n<36;n++)b.step(tick)
+    near(b.style,3)
+    until(b,()=>b.style===0)
+    b.guard=1
+    strike(b,'u')
+    assert.equal(b.impact.gain,6)
+  }
+})
+
+test('Rank does not decay while reading the opponent, during a guarded strike or after KO',()=>{
+  const b=encounter()
+  strike(b,'u')
+  firstAttack(b)
+  const hold=b.styleHold
+  heldGuard(b)
+  near(b.style,6)
+  near(b.styleHold,hold)
+  b.hp=1
+  strike(b,'k')
+  const last=[b.style,b.styleHold,b.bestRank]
+  until(b,()=>b.finished)
+  assert.deepEqual([b.style,b.styleHold,b.bestRank],last)
+})
+
+test('Taking a clean hit costs 25 points and clears repetition history, not the personal best',()=>{
+  const b=encounter()
+  b.change('open',1.1)
+  for(const cmd of ['i','j','k'])strike(b,cmd)
+  assert.equal(b.style,42)
+  resolve(b)
+  assert.ok(b.received>0)
+  near(b.style,17)
+  assert.equal(b.rank,1)
+  assert.equal(b.bestRank,3)
+  strike(b,'k')
+  assert.equal(b.impact.gain,6)
+})
+
+test('Read lengthens wind-up and assist also reduces damage',()=>{
   const base=firstAttack(encounter()),read=firstAttack(encounter(0,{unlocked:[4,6]}))
   const assisted=firstAttack(encounter(0,{assist:true}))
   near(read.time-base.time,.18)
@@ -251,7 +418,9 @@ test('An intercept hits the opposite zone, cancels the attack and gives a timed 
     const b=firstAttack(encounter(id))
     assert.equal(b.aperture,false)
     until(b,()=>b.aperture&&b.time<.13)
-    assert.equal(strike(b,cmd),31)
+    assert.equal(strike(b,cmd),Math.round(31*1.08))
+    assert.equal(b.impact.gain,22)
+    assert.equal(b.rank,1)
     assert.equal(b.intercepts,1)
     assert.equal(b.turn,1)
     assert.equal(b.state,'open')
@@ -303,7 +472,7 @@ test('Every opponent has a readable opening, never on the false side or a quick 
   }
 })
 
-test('Ducking a high punch costs no stamina and primes exactly one rising counter',()=>{
+test('Ducking a high punch primes exactly one rising counter',()=>{
   const b=firstAttack(encounter())
   until(b,()=>b.time<.22)
   b.act('s')
@@ -311,9 +480,9 @@ test('Ducking a high punch costs no stamina and primes exactly one rising counte
   until(b,()=>b.canRise)
   assert.equal(b.received,0)
   assert.equal(b.ducks,1)
-  assert.equal(b.sp,100)
   assert.equal(b.power,25)
-  assert.equal(strike(b,'k'),35)
+  assert.equal(strike(b,'k'),Math.round(35*1.08))
+  assert.equal(b.impact.gain,22)
   assert.equal(b.impact.tech,'rising')
   assert.equal(b.power,49)
   near(b.freeze,.24)
@@ -323,16 +492,14 @@ test('Ducking a high punch costs no stamina and primes exactly one rising counte
   assert.equal(b.impact.tech,undefined)
 })
 
-test('An early duck expires. A low punch still lands. Duck is usable even at zero stamina',()=>{
+test('An early duck expires. A low punch still lands. A late duck avoids a high punch at D rank',()=>{
   for(const [id,when,success] of [[0,.88,false],[2,.24,false],[0,.24,true]]){
     const b=firstAttack(encounter(id))
     until(b,()=>b.time<when)
-    b.sp=0;b.regen=2
     b.p.protocol=2
     b.act('s')
     assert.ok(b.duck>0)
     resolve(b)
-    assert.equal(b.sp,0)
     assert.equal(b.canRise,success)
     assert.equal(b.received===0,success)
     assert.equal(b.avoids,+success)
@@ -497,20 +664,22 @@ test('Each automatic protocol activates only once in a fight and only on its own
   heal.p.hp=threshold
   heal.step(tick)
   assert.equal(heal.p.hp,threshold)
-  const stamina=encounter()
-  stamina.p.protocol=1
-  stamina.regen=.5
-  stamina.sp=14
-  stamina.step(tick)
-  assert.equal(stamina.sp,64)
-  stamina.sp=12
-  stamina.step(tick)
-  assert.equal(stamina.sp,12)
+  const protect=encounter()
+  protect.p.protocol=1
+  resolve(protect)
+  assert.equal(protect.used,false,'a hit at zero points must not waste protection')
+  strike(protect,protect.guard?'u':'j')
+  const saved=protect.style
+  assert.ok(saved>0)
+  until(protect,()=>protect.turn===2)
+  near(protect.style,saved)
+  until(protect,()=>protect.turn===3)
+  assert.equal(protect.style,0)
   const meter=encounter()
   meter.p.protocol=2
   slip(meter)
   assert.equal(meter.power,slip(encounter()).power+42)
-  for(const b of [heal,stamina,meter]){
+  for(const b of [heal,protect,meter]){
     assert.ok(b.used)
     assert.equal(b.events.filter(e=>e.name==='protocol').length,1)
   }
@@ -526,7 +695,7 @@ test('All six opponents can be defeated by reading tells and countering at 30, 6
       const b=new Fight(p,id,'practice',()=>{})
       for(let frame=0;!b.over&&frame<fps*120;frame++){
         if(b.state==='wind'&&!b.fake&&b.time<.06)b.act(b.side===-1?'d':'a')
-        if(b.state==='open'&&b.stagger<=0&&!b.lock&&b.sp>=19&&b.slip<=.12){
+        if(b.state==='open'&&b.stagger<=0&&!b.lock&&b.slip<=.12){
           b.act(b.power>=100?'l':b.last===1?'j':'k')
         }
         b.step(1/fps)
@@ -540,36 +709,28 @@ test('All six opponents can be defeated by reading tells and countering at 30, 6
   }
 })
 
-test('Taps and holds evade at zero stamina and never spend stamina or delay regeneration',()=>{
+test('Taps and holds evade without spending rank points. Both sides work at D rank',()=>{
  for(const source of [undefined,'ArrowRight',47]){
   const b=firstAttack(encounter())
   until(b,()=>b.time<.15)
-  b.sp=0
-  b.regen=.5
   b.act('d',source)
   assert.equal(b.dodging,true)
-  assert.equal(b.sp,0)
-  assert.equal(b.regen,.5)
   resolve(b)
   assert.equal(b.avoids,1)
   assert.equal(b.received,0)
-  assert.equal(b.sp,0)
-  until(b,()=>b.sp>0&&!b.slipCD)
+  assert.equal(b.style,0)
+  until(b,()=>!b.slipCD)
   b.releaseSlip()
-  const before=b.sp
   b.act('a',source)
   assert.equal(b.dodging,true)
-  assert.equal(b.sp,before)
-  b.step(tick)
-  near(b.sp,before+tick*32)
+  assert.equal(b.style,0)
  }
 })
 
-test('A held slip covers five continuous seconds at different tick rates for zero stamina',()=>{
+test('A held slip covers five continuous seconds at different tick rates',()=>{
  for(const fps of [30,60,120,144]){
   const b=encounter(2)
   b.act('a','KeyA')
-  assert.equal(b.sp,100)
   for(let n=0;n<5*fps;n++){
    assert.equal(b.dodging,true)
    b.step(1/fps)
@@ -641,7 +802,6 @@ test('A held slip can start on the bell or after recovery, but a canceled input 
  const b=new Fight(createSave(),0,'trial',()=>{})
  b.act('d','KeyD')
  until(b,()=>b.dodging)
- assert.equal(b.sp,100)
  b.releaseSlip('KeyD')
  b.act('a','KeyA')
  assert.ok(b.slipInput.waiting)
@@ -739,11 +899,11 @@ test('Stop is ordered by force. A finishing jab or one point of chip uses the fu
  }
 })
 
-test('Hitstop freezes both fighters, stamina and combo clocks without repeating the damage',()=>{
+test('Hitstop freezes both fighters, rank and combo clocks without repeating the damage',()=>{
  for(const fps of [30,60,120,144]){
   const b=encounter()
   strike(b,'i')
-  const state=()=>[b.time,b.timer,b.lock,b.comboTime,b.power,b.hp,b.regen,b.sp,b.impact.age]
+  const state=()=>[b.time,b.timer,b.lock,b.comboTime,b.power,b.hp,b.styleHold,b.style,b.impact.age]
   const frozen=state()
   for(let f=1;f<=Math.floor(.1*fps);f++){
    b.step(1/fps)

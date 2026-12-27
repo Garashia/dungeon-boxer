@@ -259,6 +259,14 @@ export class Sound {
         metal(1174.66,.076,.051,.64);
         air(2100,4900,.294,.118,.024,.033);
         break;
+      case 'rank': {
+        // Enter between the impact and its release. Each step picks up
+        // the last pitch of the previous step, resolving at the top.
+        const scale=[0,3,7,10,12,15,19,24], r=info?.rank;
+        if(r>0 && r<=6 && !info.ko && info.kind!=='block')
+          riff(scale.slice(r-1,r===6?8:r+1),.054,.091,.048,.245);
+        break;
+      }
       case 'hit':
       case 'counter':
       case 'burst':

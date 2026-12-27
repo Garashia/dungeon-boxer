@@ -49,6 +49,31 @@ function arc(g,r,start,length,width,paint){
  }
  g.closePath();g.fillStyle=paint;g.fill()
 }
+// The punch keeps its own contact color. Rank paints the split trails that
+// leave the armor, with a brighter, wider pair on the hit that earned it.
+function rankTrails(g,hit,angle,arrive,color){
+ const {rank,promoted,weight,age}=hit
+ const t=clamp(age/(.19+.11*weight))
+ if(t>=1)return
+ const speed=1-(1-t)**3,scale=.59+.41*weight
+ const count=rank>=5?3:rank>=3?2:1
+ const opacity=(promoted?1:.45+.08*rank)*(.44+.56*arrive)*(1-t)**1.4
+ g.save();g.rotate(angle);g.scale(scale,scale)
+ for(let i=0;i<2*count;i++){
+  const side=i%2?1:-1,lane=i>>1
+  const a=side*(.15+.37*lane+.15*speed)
+  const r=.032+.20*speed,y=side*(.022+.013*lane)
+  const len=(.13+.052*arrive+.038*rank+.11*speed)*(1-.2*lane)*(i%2?.83:1)
+  const width=(promoted?.018:.011)*(1-.5*t)
+  const x0=cos(a)*r,y0=sin(a)*r+y
+  g.globalAlpha=opacity*.28
+  splinter(g,x0,y0,a,len,width*2.1,color)
+  g.globalAlpha=opacity
+  splinter(g,x0,y0,a,len,width,color)
+  splinter(g,x0,y0,a,len*.84,width*.26,'#fff')
+ }
+ g.restore()
+}
 const colors={
  block:['#aeebff','#4f9cff'],straight:['#ffed81','#ff740c'],
  hook:['#ffd462','#ff3c18'],upper:['#90ffff','#02b9ff'],
@@ -131,6 +156,8 @@ export function makeFX(canvas,scene){
   if(!hit)return
   const {hand,weight:w,variant,age,ko,kind,stop}=hit
   const guard=kind==='block'&&!ko,burst=kind==='burst'
+  const trim=!ko&&!guard&&hit.rank>0&&Number.isInteger(hit.rankColor)
+   ?'#'+hit.rankColor.toString(16).padStart(6,'0'):null
   const [hot,edge]=colors[ko?'ko':guard||burst?kind:variant]
   const hold=clamp(time/stop), tail=clamp(age/(ko?.48:burst?.35:guard?.135:.23))
   const fade=(1-tail)**1.8,arrive=1-(1-hold)**3
@@ -142,7 +169,7 @@ export function makeFX(canvas,scene){
    back.position.copy(origin).addScaledVector(beam,.58)
    back.quaternion.copy(cam.quaternion);back.rotateZ(hand*(.19+.38*tail))
    back.scale.setScalar((1.66+2.84*w)*(1+.17*arrive+.62*tail))
-   back.material.color.set(edge);back.material.opacity=fade*(ko?.94:.57*w)
+   back.material.color.set(trim&&hit.rank>=3?trim:edge);back.material.opacity=fade*(ko?.94:.57*w)
   }
   g.save()
   g.translate(x,y);g.scale(hand*R,R)
@@ -158,6 +185,12 @@ export function makeFX(canvas,scene){
    g.restore()
    landing(floor,age,R)
    return
+  }
+  if(trim&&(hit.promoted||hit.rank>=3)){
+   const upper=variant==='upper',hook=variant==='hook'
+   const angle=world!==scene?(hand===1?0:PI)-(upper?1.07:.19)*hand:
+    upper?1.5*PI:PI+(hook?.08:hit.high?.91:.48)
+   rankTrails(g,hit,angle,arrive,trim)
   }
   if(fade>.008){
    const r=(.048+.091*w)*(.84+.25*arrive+.47*tail)
@@ -225,7 +258,8 @@ export function makeFX(canvas,scene){
    const length=(.011+.063*d)*(.41+w*.68)*(1-f)
    g.globalAlpha=1-f**1.7
    const a1=angle+.39*f*cos(angle)
-   splinter(g,x0,y0,a1,length,.0027*(1+c),i%3?edge:hot)
+   const tint=trim&&i%6<hit.rank
+   splinter(g,x0,y0,a1,length,(tint?.004:.0027)*(1+c),tint?trim:i%3?edge:hot)
    splinter(g,x0,y0,a1,length*.8,.0015*(1+c),'#fff')
    if((ko||w>.7)&&i%4===0)splinter(g,x0+.004,y0-.013,a1+f*9,.018,.007,i%3?'#4a3344':hot)
   }

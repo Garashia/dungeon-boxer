@@ -3,6 +3,16 @@ import {foes,level,maxhp,SCOUT} from './data.js'
 const {round,min,max,sin,PI}=Math
 const clip=v=>min(1,max(0,v))
 export const SLIP_LIMIT=5
+// The rank is a reward on top of normal damage. No action consumes it.
+export const RANKS=[
+ {name:'D',  at:0,  mul:1,   color:0xb1c9de},
+ {name:'C',  at:10, mul:1.08,color:0x62efff},
+ {name:'B',  at:24, mul:1.16,color:0x69ffba},
+ {name:'A',  at:40, mul:1.24,color:0xffdc40},
+ {name:'S',  at:60, mul:1.36,color:0xff8933},
+ {name:'SS', at:80, mul:1.48,color:0xff527c},
+ {name:'SSS',at:100,mul:1.6, color:0xff5de7}
+]
 // Read the opening from the actual move, including phase changes and later runs.
 const intercepts=[['LH'],['RL'],['RL','LL'],['RH'],['LL'],['RH','LL']]
 const styles=[['cross','rush'],['hook','upper'],['rush','rush'],['cross','hook'],['hook','upper']]
@@ -16,7 +26,8 @@ export class Fight{
   this.emit=emit
   this.assist=assist
   this.max=this.hp=round((foe.hp+p.floor*8)*(1+.18*p.cycle))
-  this.sp=100
+  this.style=this.styleHold=this.bestRank=0
+  this.moves=[]
   this.guard=foe.guard
   this.state='intro'
   this.time=1.35
@@ -28,7 +39,7 @@ export class Fight{
   this.slipInput=null
   this.slipHold=0
   this.blocking=false
-  this.timer=this.turn=this.slip=this.slipCD=this.dir=this.lock=this.regen=this.stagger=0
+  this.timer=this.turn=this.slip=this.slipCD=this.dir=this.lock=this.stagger=0
   this.hit=this.left=this.right=this.burst=this.dizzy=this.power=this.combo=this.comboTime=0
   this.used=false;this.side=-1
   this.high=true
@@ -51,7 +62,7 @@ export class Fight{
   // A new, deliberate strike is required. A punch already under way or queued
   // before the tell cannot turn into an intercept when the ring appears.
   return this.windowMove&&this.state==='wind'&&!this.fake&&this.time<=.56&&this.time>=.115&&
-   !this.lock&&!this.freeze&&!this.stagger&&!this.duck&&!this.dodging&&this.sp>=(this.has(5)?9:12)
+   !this.lock&&!this.freeze&&!this.stagger&&!this.duck&&!this.dodging
  }
  get canRise(){return this.rise&&(this.state==='open'||this.state==='strike'&&this.resolved)}
  duckLow(){
@@ -103,8 +114,6 @@ export class Fight{
   }
   const force=cmd==='l',hand='ju'.includes(cmd)?-1:1
   if(force&&this.power<100){this.emit('empty');return}
-  const cost=force?0:(hand===1?19:12)-(this.has(5)?3:0)
-  if(this.sp<cost){this.emit('tired');return}
   const high=!'ui'.includes(cmd)
   const intercept=!queued&&!force&&this.aperture&&high!==this.aim
   const rising=!force&&this.canRise&&high
@@ -113,7 +122,7 @@ export class Fight{
   if(this.duck)this.duck=0
   if(force)this.power=0
   this.releaseSlip()
-  this.spend(cost);this.blocking=false
+  this.blocking=false
   this.high=high
   this.lock=force?.64:hand===1?.37:.275
   const count=this.comboTime>CONTACT*this.lock?this.string+1:1
@@ -126,7 +135,49 @@ export class Fight{
   this.buffer=null
   this.emit('punch')
  }
- spend(cost){this.sp-=cost;this.regen=.37}
+ get rank(){
+  let tier=RANKS.length-1
+  while(tier>0&&this.style<RANKS[tier].at)tier--
+  return tier
+ }
+ get multiplier(){return RANKS[this.rank].mul}
+ // Only actual hits enter the history. A blocked punch does not erase repeats.
+ scoreMove(counter){
+  const {tech,force,hand,high}=this.punch
+  const key=tech||(force?'burst':(hand===1?'R':'L')+(high?'H':'L'))
+  const [last,previous]=this.moves
+  const changeHand=last&&hand!==last.hand,changeZone=last&&high!==last.high
+  const gain=key===last?.key?0:key===previous?.key?2:tech||force?22:
+   6+(changeHand?4:0)+(changeZone?4:0)+(counter?4:0)+(changeHand&&changeZone&&this.has(5)?3:0)
+  this.moves=last?[{key,hand,high},last]:[{key,hand,high}]
+  const before=this.style
+  if(gain>0){
+   this.style=min(100,this.style+gain)
+   this.styleHold=this.has(4)?3:1.8
+   this.bestRank=max(this.bestRank,this.rank)
+  }
+  return this.style-before
+ }
+ coolStyle(dt){
+  // Reading a telegraph and waiting for an incoming fist must be free.
+  if(this.state!=='idle'&&this.state!=='open')return
+  const held=min(this.styleHold,dt)
+  this.styleHold-=held
+  if(this.style>0&&dt>held){
+   this.style=max(0,this.style-(dt-held)*10)
+   if(this.style<1e-8){this.style=0;this.moves=[]}
+  }
+ }
+ loseStyle(){
+  this.moves=[]
+  if(!this.style)return
+  if(this.p.protocol===1&&!this.used){
+   this.used=true;this.emit('protocol')
+   return
+  }
+  this.style=max(0,this.style-25)
+  if(!this.style)this.styleHold=0
+ }
  hitFoe(){
   let {hand,force}=this.punch
   this.punch.done=true
@@ -151,7 +202,9 @@ export class Fight{
    dealt+=tech==='intercept'?9:13
    this.power=min(100,this.power+15)
   }
+  const priorRank=this.rank,gain=closed?0:this.scoreMove(counter)
   if(!closed){
+   dealt=round(dealt*this.multiplier)
    this.clean++;if(counter)this.counters++
    this.power=min(100,this.power+(force?0:9+(this.has(12)?5:0)))
    this.hit=1
@@ -160,6 +213,8 @@ export class Fight{
   }
   this.hp=max(0,this.hp-dealt)
   this.impact=contactInfo(this.punch,closed?'block':force?'burst':counter?'counter':'hit',this.combo,!this.hp)
+  Object.assign(this.impact,{rank:this.rank,promoted:this.rank>priorRank,gain,
+   multiplier:closed?1:this.multiplier,rankColor:RANKS[this.rank].color})
   if(tech&&!this.impact.ko){
    this.impact.stop=tech==='intercept'?.23:.24
    this.impact.weight=tech==='intercept'?.86:.96
@@ -193,8 +248,6 @@ export class Fight{
  incoming(){
   const heavy=!this.aim||this.id===2
   const dmg=round((12+this.id*2+(heavy?5:0)+this.p.cycle*3)*(this.assist?.65:1))
-  let cost=heavy?32:19
-  if(this.has(7))cost/=2
   if(this.duck>0&&this.aim){
    this.rise=this.passed=true
    this.ducks++;this.avoids++
@@ -207,10 +260,14 @@ export class Fight{
    this.perfect+=+perfect;this.avoids++
    this.power=min(100,this.power+(perfect?38:22));this.report=perfect?1.15:.82
    this.emit(perfect?'perfect':'slipped')
-  }else if(this.blocking&&this.sp>=cost){
-   this.spend(cost)
-   this.report=.36;this.emit('guard')
+  }else if(this.blocking){
+   const chip=heavy&&!this.has(7)?Math.ceil(dmg*.25):0
+   this.p.hp=max(0,this.p.hp-chip)
+   this.received+=chip
+   this.report=.36;this.emit('guard',chip)
+   if(!this.p.hp)this.finish('loss')
   }else{
+   this.loseStyle()
    this.p.hp=max(0,this.p.hp-dmg)
    this.received+=dmg;this.stagger=.3;this.duck=0;this.combo=this.string=0
    this.punch=null;this.lock=0;this.left=this.right=0;this.report=0
@@ -227,8 +284,9 @@ export class Fight{
    if(dt<1e-9)return
   }
   if(this.impact&&(this.impact.age+=dt)>(this.impact.ko?1.32:.6))this.impact=null
+  this.coolStyle(dt)
   this.time-=dt
-  for(let key of ['duck','duckCD','breakTime','slip','slipCD','stagger','lock','regen','comboTime','dizzy'])this[key]=max(0,this[key]-dt)
+  for(let key of ['duck','duckCD','breakTime','slip','slipCD','stagger','lock','comboTime','dizzy'])this[key]=max(0,this[key]-dt)
   if(this.state!=='intro'&&!this.over)this.timer+=dt
   if(this.comboTime===0)this.combo=this.string=0
   if(this.slipHold>0){
@@ -237,7 +295,6 @@ export class Fight{
   }
   if(this.slipInput?.waiting)this.startSlip(this.slipInput.cmd)
   this.blocking=!this.over&&this.hold&&!this.duck&&!this.dodging&&this.lock<=0&&this.stagger<=0
-  if(!this.regen)this.sp=min(100,this.sp+dt*(this.blocking?8:32)*(this.has(4)?1.45:1))
   this.hit=max(0,this.hit-dt*5)
   if(this.punch){
    const swing=this.punch
@@ -254,7 +311,6 @@ export class Fight{
   if(!this.used&&!this.over&&this.state!=='intro'){
    const p=this.p
    if(p.protocol===0 && p.hp<=maxhp(p)*.35){p.hp=min(maxhp(p),p.hp+22);this.used=true}
-   if(p.protocol===1 && this.sp<=14){this.sp+=50;this.used=true}
    if(p.protocol===2 && this.perfect>0){this.power=min(100,this.power+42);this.used=true}
    if(this.used)this.emit('protocol')
   }

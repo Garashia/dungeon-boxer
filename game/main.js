@@ -1,6 +1,6 @@
 import {createView} from './view.js'
 import {Sound} from './sound.js'
-import {Fight,SLIP_LIMIT} from './fight.js'
+import {Fight,SLIP_LIMIT,RANKS} from './fight.js'
 import {pad,floors,dirs,foes,skills,createSave,maxhp,level,posKey,cells,remaining,enemyLevel,canUnlock,adjacent} from './data.js'
 import {icon,logo} from './icons.js'
 
@@ -61,7 +61,7 @@ function map(full){
 }
 const protocol=()=>[
  tr('HP 35% 以下で 22 回復','HP ≤ 35%  /  Heal 22 HP'),
- tr('ST 14 以下で 50 回復','ST ≤ 14  /  Restore 50 ST'),
+ tr('被弾時のランク低下を一度防ぐ','Prevent rank loss on one hit'),
  tr('ジャスト回避でバースト +42','Perfect slip  /  Burst +42')
 ]
 const loc=()=>'<b>B'+(p.floor+1)+'F</b> '+local(floor().name)
@@ -87,7 +87,9 @@ function engage(){
 }
 function stats(){
  return '<div id="stats"><div class="player"><b>LV.<em>'+pad(level(p))+'</em></b><span class="playerName">PLAYER</span><span class="lp">'+icon('lp')+' '+pad(p.lp)+' LP</span></div>'+
- ['hp','st'].map((s,i)=>'<div class="meter '+s+'">'+icon(i?'bolt':'heart')+'<div class="track"><i id="'+s+'bar"></i></div><b id="'+s+'val"></b></div>').join('')+'</div>'
+ '<div class="meter hp">'+icon('heart')+'<div class="track"><i id="hpbar"></i></div><b id="hpval"></b></div>'+
+ (b?'<div id="rank"><b id="grade"></b><div class="rankInfo"><div>RANK <span id="gain"></span><strong id="damage"></strong></div><div class="rail"><i id="rankbar"></i></div></div></div>':
+ '<div class="meter xp"><em>XP</em><div class="track"><i style="width:'+p.xp%100+'%"></i></div><b>'+p.xp%100+'<small> / 100</small></b></div>')+'</div>'
 }
 function topMenu(){
  const up=skills.some((s,i)=>canUnlock(p,i))
@@ -117,11 +119,32 @@ function show(){
  if(panel)dialog(panel)
 }
 function setText(id,s){if($(id).innerHTML!==String(s))$(id).innerHTML=s}
+const tint=rank=>'#'+RANKS[rank].color.toString(16).padStart(6,'0')
+function rankHud(){
+ const tier=b.rank,grade=RANKS[tier],next=RANKS[tier+1],el=$('rank')
+ const value=next?(b.style-grade.at)/(next.at-grade.at):1
+ if(el.dataset.tier!==String(tier)){
+  const up=tier>Number(el.dataset.tier)
+  el.dataset.tier=tier
+  el.style.setProperty('--tint',tint(tier))
+  setText('grade',grade.name)
+  setText('damage','×'+grade.mul.toFixed(2))
+  if(up&&!opt.reduce){
+   $('grade').animate([{scale:'1.14 1.3',rotate:'-4deg',color:'white'},{scale:'.9',offset:.6},{scale:'1'}],{duration:295})
+   el.animate([{filter:'brightness(1.55)'},{filter:'brightness(1)'}],{duration:370})
+  }
+ }
+ const hit=b.impact
+ const gain=hit&&hit.kind!=='block'&&hit.age<.48?hit.gain:0
+ setText('gain',!next?'MAX':gain>0?'+'+Math.round(gain):Math.floor(b.style)+' / '+next.at)
+ $('rankbar').style.transform='scaleX('+value+')'
+}
 function hud(){
- const st=b?.sp??100, hp=maxhp(p)
- $('hpbar').style.width=p.hp/hp*100+'%';$('stbar').style.width=st+'%'
- setText('hpval',p.hp+'<small> / '+hp+'</small>');setText('stval',Math.floor(st)+'<small> / 100</small>')
+ const hp=maxhp(p)
+ $('hpbar').style.width=p.hp/hp*100+'%'
+ setText('hpval',p.hp+'<small> / '+hp+'</small>')
  if(!b)return
+ rankHud()
  const {state,side,time,full,guard,combo,hp:foehp,power}=b
  setText('foehp',foehp);$('foebar').style.width=foehp/b.max*100+'%'
  const film=b.ringside&&!opt.reduce,op=b.aperture,rise=b.canRise
@@ -170,11 +193,11 @@ function hud(){
 function event(type,n){
  if(type==='slipEnd'){hint('もう一度押すと回避','Release and press again to slip');return}
  if(type==='hurt')view.impact(type)
- if(!['slipped','protocol','empty','tired'].includes(type))audio.play(type,type==='punch'?b.punch:b?.impact)
+ if(!['slipped','protocol','empty'].includes(type))audio.play(type,type==='punch'?b.punch:b?.impact)
  if(type==='protocol'){audio.play('loot');toast(icon('bolt')+protocol()[p.protocol]);return}
- if(type==='empty'||type==='tired'){hint(type==='empty'?'バースト未充填':'スタミナ不足',type==='empty'?'Burst not ready':'Low stamina');return}
+ if(type==='empty'){hint('バースト未充填','Burst not ready');return}
  if(!b||!$('signals'))return
- const title={hit:'',hurt:'−',burst:'BURST ',counter:'COUNTER ',block:'BLOCK ',perfect:'PERFECT',slipped:'SLIP',guard:'GUARD'}[type]
+ const title={hit:'',hurt:'−',burst:'BURST ',counter:'COUNTER ',block:'BLOCK ',perfect:'PERFECT',slipped:'SLIP',guard:n?'GUARD −':'GUARD'}[type]
  if(title===undefined)return
  if(type==='hurt'){$('hurt').animate([{opacity:.88},{opacity:0}],{duration:520})}
  const tag=document.createElement('strong')
@@ -182,10 +205,12 @@ function event(type,n){
  tag.style.left=(type==='hurt'?46:b.last===1?68:30)+'%'
  if(['hit','counter','burst','block'].includes(type)){
   const hit=b.impact
+  if(b.ringside&&!opt.reduce)tag.style.left='73%'
   tag.classList.add('contact')
   tag.style.setProperty('--mass',Math.min(1.15,hit.weight))
   tag.style.top=(hit.high?35:49)+'%'
   if(hit.ko)return
+  if(hit.promoted)audio.play('rank',hit)
   if(hit.tech)tag.textContent=n
  }
  $('signals').append(tag);setTimeout(()=>tag.remove(),740)
@@ -214,11 +239,12 @@ function dialog(name){
   title=tr('操作とルール','How to play');eyebrow='FIELD MANUAL'
   txt=[
    ['01　'+tr('迷宮を進む','Explore'),tr('W または ↑ で前進。A / D または ← / → で旋回。戻るときは同じ方向に2回旋回して前進。F で正面の敵と戦うか、装置を使う。M で地図を開く。全機を倒してリフトへ進もう。','W or ↑ to move forward. A/D or ←/→ to turn. Turn twice to go back. F to fight or use a device. M opens the map. Defeat every unit, then take the lift.')],
-   ['02　'+tr('ガードの隙を突く','Punch through'),tr('顔には J / K、胴には U / I。構えが変わったら上下を打ち分ける。続けて当てると拳の軌道が変化。左右交互なら威力も上がる。命中時に次の一打を入力できる。黄色い ST が減ったら手を休める。','J/K to the head, U/I to the body. Switch targets when the guard shifts. Chain hits for different punches. Alternate hands for extra damage. Queue the next punch on contact. Rest to refill yellow stamina.')],
-   ['03　'+tr('かわして反撃','Slip and counter'),tr('矢印の方向に A / D または ← / → で回避。スタミナ消費なし。長押しで最長5秒。続けるには離して再入力。直前に押すとジャスト回避。肩の引き直しに注意。看破を取るとフェイントを事前に表示。回避中もパンチで反撃できる。Space 長押しでガード、ゲージ満タンで L を押すとガードを貫く。','Follow the arrow with A/D or ←/→. Slips cost no stamina. Hold for up to 5s. Release and press again to repeat. Time a perfect slip just before impact. Watch for a shoulder hitch. Scout reveals feints early. Punch to counter, hold Space to block or use L at full power to break guard.')],
+   ['02　'+tr('ガードの隙を突く','Punch through'),tr('顔には J / K、胴には U / I。構えが変わったら上下を打ち分ける。続けて当てると拳の軌道が変化。左右交互なら威力も上がる。命中時に次の一打を入力できる。防がれてもそのまま次の一打を出せる。','J/K to the head, U/I to the body. Switch targets when the guard shifts. Chain hits for different punches. Alternate hands for extra damage. Queue the next punch on contact. Even a blocked hit can lead straight into a follow-up.')],
+   ['03　'+tr('かわして反撃','Slip and counter'),tr('矢印の方向に A / D または ← / → で回避。長押しで最長5秒。続けるには離して再入力。直前に押すとジャスト回避。肩の引き直しに注意。看破を取るとフェイントを事前に表示。回避中もパンチで反撃できる。Space 長押しでガード。重い拳はダメージが約 1/4 残る。バースト満タンで L を押すとガードを貫く。','Follow the arrow with A/D or ←/→. Hold for up to 5s. Release and press again to repeat. Time a perfect slip just before impact. Watch for a shoulder hitch. Scout reveals feints early. Punch to counter, hold Space to block (heavy blows still deal about 25% damage) or use L at full power to break guard.')],
    ['04　'+tr('先手を取る','Interrupt'),tr('青い輪が出たら、顔なら J / K、胴なら U / I をその瞬間に押す。拳を引いて待ち、攻撃を迎撃すると相手が崩れる。連打の予約では迎撃できない。','Watch for a blue ring. Strike the marked head (J/K) or body (U/I) to interrupt and stagger. Wait for the opening. Queued punches cannot intercept.')],
    ['05　'+tr('潜って打ち上げる','Duck and rise'),tr('顔へのパンチに合わせて S / ↓ または「潜る」を1回。くぐった直後の一発を J / K で顔に返すとライジングアッパー。胴打ちは潜れない。大技も一人称で見るには「画面揺れを抑える」をオン。','Tap S, ↓ or Duck just before a high strike. Answer immediately with J/K for a rising uppercut. Body blows still connect. Enable Reduce motion to stay in first person.')],
-   ['06　'+tr('機体を育てる','Build your boxer'),tr('G でスキルボードを開き、LP で隣接マスを解放。自動支援は1試合1回。R で敵の癖を読み返して再戦できる。画面上の各ボタンでも操作可能。','G opens the board. Spend LP on adjacent nodes. One automatic support per match. R to review notes or spar. On-screen buttons work too.')]]
+   ['06　'+tr('ランクで威力を上げる','Raise your rank'),tr('D から SSS までの7段階。左右と上下の打ち分けで加点。迎撃・アッパー・バーストは各 +22。同じ技を続けると +0、2打前と同じなら +2。昇格した拳から最大 1.60 倍。防がれた拳は加点も減点もなし。被弾で −25。最後の加点から 1.8 秒後に減り始める。敵の予備動作・攻撃中とヒットストップ中は減らない。','Climb D to SSS by changing hands and targets. Intercepts, rising uppers and bursts earn 22 points. Repeating the last move earns 0, repeating two hits back earns 2. Damage scales up to ×1.60 on the very hit that ranks up. Blocked punches score nothing. Take a hit and lose 25. Decay starts after 1.8s. Enemy wind-ups, strikes and hitstop pause decay.')],
+   ['07　'+tr('機体を育てる','Build your boxer'),tr('G でスキルボードを開き、LP で隣接マスを解放。自動支援は1試合1回。R で敵の癖を読み返して再戦できる。画面上の各ボタンでも操作可能。','G opens the board. Spend LP on adjacent nodes. One automatic support per match. R to review notes or spar. On-screen buttons work too.')]]
    .map(([h,s])=>'<h3>'+h+'</h3>'+note(s)).join('')+primary('close',tr('ゲームに戻る','Resume'))
  }else if(name==='m'){
   title=loc();eyebrow='SECTOR MAP'
@@ -243,7 +269,7 @@ function dialog(name){
   close=false
   const victory=name==='win',f=foes[win.id]
   title=victory?'KNOCKOUT':'DOWN';eyebrow=(win.spar?'SPARRING / ':'')+f.code
-  txt='<div class="results">'+stat('TIME',win.time.toFixed(1)+'s')+stat('COMBO',win.longest)+stat('COUNTER',win.counters)+stat('PERFECT',win.perfect)+'</div>'
+  txt='<div class="results bout"><div>BEST RANK<b style="color:'+tint(win.bestRank)+'">'+RANKS[win.bestRank].name+'</b></div>'+stat('TIME',win.time.toFixed(1)+'s')+stat('COMBO',win.longest)+stat('COUNTER',win.counters)+stat('PERFECT',win.perfect)+'</div>'
   if(win.intercepts||win.uppers)txt+=note(tr('迎撃 ','Intercepts ')+win.intercepts+'　／　'+tr('ライジングアッパー ','Rising uppers ')+win.uppers)
   if(victory&&!win.spar){
    txt+='<h3>+'+win.lp+' LP　+'+win.xp+' EXP　+'+win.heal+' HP</h3>'+(win.lp===3?note(tr('ジャスト回避または無傷で +1 LP 加算済み','Includes +1 LP for a perfect slip or no damage')):'')+note((win.level?'LEVEL UP　LV.'+pad(level(p))+'　':'')+objective())+primary('close',tr('探索を続ける','Continue'))+row('g','board',tr('スキルボード','Skill board'),p.lp+' LP')
@@ -305,8 +331,8 @@ function fight(id,k,spar=false){
  audio.play('engage');show()
 }
 function result(){
- const {id,key:k,over,timer,perfect,longest,counters,intercepts,uppers,received,spar,startHP}=b
- win={id,k,time:timer,perfect,longest,counters,intercepts,uppers,spar}
+ const {id,key:k,over,timer,perfect,longest,counters,intercepts,uppers,bestRank,received,spar,startHP}=b
+ win={id,k,time:timer,perfect,longest,counters,intercepts,uppers,bestRank,spar}
  if(spar)p.hp=startHP
  else if(over==='win'){
   const e=records(id),lv=level(p)
