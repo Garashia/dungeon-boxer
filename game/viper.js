@@ -52,50 +52,59 @@ export function buildViper({paint,mid,shade,trim,eye,glove,joint,mould,put,box,e
  for(const s of sides){
   line(mid,.025,[[.2,.059,.006],[.164,.174,.024],[.203,.294,.086],[.26,.443,.12]],s)
   line(gilt,.009,[[.184,.001,.087],[.134,.144,.106],[.167,.269,.13],[.289,.449,.178]],s)
-  // A deep backplate carries each of the two swept, domed shells.
-  shell(rouge,[[.311,.08,.088,.082,s*.168],[.367,.153,.152,.11,s*.184],[.47,.186,.185,.126,s*.195],[.571,.185,.165,.106,s*.192],[.648,.168,.137,.068,s*.183],[.721,.108,.11,.038,s*.189]],22)
-  // The bands share a meridian: every rim follows the same compound
-  // curvature from the gold collar down to the recessed lower edge.
-  const shape=new T.Matrix4().set(
-   .219,.022*s,0,s*.225,
-   0,.219,0,.51,
-   0,-.057,.231,.247,
-   0,0,0,1)
-  function band(c,lo,hi,n,r=1,from=0,to=2*Math.PI){
-   const g=new T.SphereGeometry(r,from?12:36,n,from,to-from,lo,hi-lo)
-   // The collar sweeps up to the shoulders while the lower trim follows
-   // the rib cage. Rotate each latitude about the same optical axis.
-   const {normal,position}=g.attributes
-   for(let i=0;i<position.count;i++){
-    const a=Math.acos(T.MathUtils.clamp(normal.getY(i),-1,1))
-    const tilt=s*(.61-.69*T.MathUtils.clamp((a-1.2)/1.05,0,1))
-    const x=normal.getX(i),y=normal.getY(i)
-    normal.setXY(i,x*Math.cos(tilt)-y*Math.sin(tilt),x*Math.sin(tilt)+y*Math.cos(tilt))
-    position.setXY(i,r*normal.getX(i),r*normal.getY(i))
-   }
-   put(g.applyMatrix4(shape),c)
-  }
-  band(mid,0,.88,7)
-  band(shade,.88,.919,2)
-  band(trim,.919,.982,2)
-  band(paint,.982,2.287,19)
-  band(rouge,2.287,2.35,2)
-  band(gilt,2.35,2.39,2)
-  band(mid,2.39,Math.PI,7)
-  // Narrow enamel inlays follow the upper flanks of the lacquer.
-  const flank=s===1?1.98:.49
-  band(orchid,1.071,1.119,2,1.008,flank,flank+.67)
-  band(pearl,1.151,1.177,2,1.009,flank+.14,flank+.53)
-  for(let i=0;i<3;i++){
-   const start=s===1?2.712+i*.098:.365-i*.098
-   band(ink,1.242+i*.05,1.59+i*.014,6,1.007,start,start+.061)
-  }
   line(mid,.042,[[.086,.682,-.033],[.294,.662,-.059],[.384,.638,.013]],s)
   line(steel,.013,[[.072,.693,.091],[.18,.684,.099],[.276,.683,.102]],s)
-  plate(iris,.146,.038,[.23,.671,.155,.726,.108,.794,.123,.691,.08,.621],.005,s)
+  plate(iris,.108,.025,[.211,.686,.159,.724,.108,.782,.117,.696,.081,.641],.004,s)
  }
- plate(ink,.192,.076,[0,.575,.052,.391,0,.3,-.052,.391],.006)
- gem(0,.398,.289,.044,.083)
+
+ // One wraparound breastplate. Each section runs from sternum to flank.
+ // Mirror across the centre vertex so both sides share the same normal.
+ function panel(color,...sections){
+  const verts=[],indices=[],width=sections[0].length*2-1
+  for(const row of sections){
+   const base=verts.length/3
+   for(let i=1-row.length;i<row.length;i++){
+    const [x,y,z]=row[Math.abs(i)]
+    verts.push(i<0?-x:x,y,z)
+   }
+   if(base)for(let i=base;i<base+width-1;i++)
+    indices.push(i-width,i-width+1,i,i,i-width+1,i+1)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(verts,3))
+  g.setIndex(indices)
+  g.computeVertexNormals()
+  put(g,color)
+ }
+ // The lower lip overlaps the abdomen. Most of the projection is at
+ // the sternum, with a short bevel underneath and a long slope to the collar.
+ const seat=[[0,.302,.164],[.087,.32,.161],[.165,.347,.135],[.224,.384,.096],[.259,.413,.054],[.264,.44,.012],[.251,.45,-.034]]
+ const rim=[[0,.339,.219],[.089,.356,.216],[.174,.382,.19],[.244,.41,.144],[.279,.444,.096],[.301,.477,.044],[.288,.491,-.011]]
+ const edge=[[0,.359,.231],[.09,.375,.227],[.18,.397,.202],[.249,.426,.155],[.287,.458,.106],[.305,.491,.052],[.297,.505,-.012]]
+ const lip=[[0,.387,.253],[.093,.4,.248],[.181,.417,.223],[.252,.446,.178],[.299,.47,.121],[.317,.508,.057],[.309,.52,-.015]]
+ const arch=[[0,.475,.276],[.105,.481,.273],[.181,.496,.249],[.26,.515,.204],[.316,.531,.137],[.342,.55,.062],[.343,.57,-.016]]
+ const crown=[[0,.541,.268],[.098,.551,.266],[.182,.571,.241],[.257,.591,.198],[.313,.601,.135],[.345,.606,.059],[.343,.6,-.025]]
+ const seam=[[0,.58,.25],[.094,.59,.245],[.174,.625,.216],[.247,.651,.166],[.299,.654,.107],[.327,.644,.053],[.317,.637,-.022]]
+ const bevel=[[0,.599,.239],[.094,.611,.231],[.173,.641,.205],[.24,.666,.154],[.293,.669,.098],[.322,.656,.045],[.313,.65,-.024]]
+ const collar=[[0,.681,.177],[.091,.691,.16],[.164,.714,.142],[.215,.726,.116],[.261,.721,.077],[.283,.705,.021],[.272,.685,-.03]]
+ const inset=[[0,.696,.132],[.088,.704,.11],[.149,.705,.079],[.204,.69,.049],[.24,.677,.026],[.254,.665,0],[.256,.66,-.026]]
+ panel(shade,seat,rim)
+ panel(gilt,rim,edge)
+ panel(rouge,edge,lip)
+ panel(paint,lip,arch,crown,seam)
+ panel(trim,seam,bevel)
+ panel(shade,bevel,collar)
+ panel(ink,collar,inset)
+ for(const s of sides){
+  line(ink,.007,[[.095,.396,.24],[.173,.473,.251],[.239,.548,.218],[.293,.604,.163],[.324,.643,.054]],s)
+  line(orchid,.005,[[.103,.43,.261],[.159,.486,.259],[.218,.554,.229]],s,true)
+  // Short raised collar rails run into the shoulder pivots.
+  line(mid,.014,[[.084,.658,.177],[.161,.687,.169],[.22,.7,.137],[.273,.684,.102],[.341,.653,.052]],s)
+ }
+ plate(ink,.241,.039,[-.072,.591,0,.661,.072,.591,0,.468],.005)
+ plate(trim,.285,.004,[-.053,.584,0,.634,.053,.584,0,.49],.001)
+ plate(iris,.29,.003,[-.039,.579,0,.617,.039,.579,0,.513],.001)
+ gem(0,.571,.299,.024,.041)
  cyl(obsidian,0,.756,.007,.104,.21,.118)
  cyl(trim,0,.754,.01,.115,.018,.118)
  cyl(ink,0,.787,.01,.113,.045,.113)
