@@ -91,7 +91,7 @@ export class Sound {
     document.addEventListener('visibilitychange',()=>this.setMute(this.muted));
   }
 
-  play(key) {
+  play(key, info) {
     if(!this.ctx || this.muted || document.hidden) return;
     const c=this.ctx, now=c.currentTime;
     if(now-this.last[key] < (key==='hover' ? .085 : .025)) return;
@@ -143,12 +143,45 @@ export class Sound {
         tone(pitch*1.002,pitch,duration*.68,volume*.23,start+.124);
       });
     }
-    function impact(force) {
-      tone(167*vary,43,.262,.41*force);
-      tone(301*vary,81,.126,.23*force,.004,'triangle');
-      air(720,175,.19,.65*force,.005);
-      air(3270,1160,.087,.51*force,0,.001);
-      metal(610*vary,.059*force,.008,.24);
+    const {hand=1,high=true,tier=1,variant='straight',duration=.33}=info||{};
+    const release=info?.stop ?? (key==='ko'?.26:key==='burst'?.2:key==='counter'?.125:.08);
+    const pan=hand*.22;
+    function impact() {
+      const burst=key==='burst', counter=key==='counter', accent=tier-1;
+      // Keep a jab crisp and dry. Stronger punches carry progressively
+      // more low end and sustain without over-amplifying the initial snap.
+      const mass=info?.weight ?? (burst?1:counter?.73:.53);
+      const weight=.40+1.1*mass;
+      const tuning=vary*(1.14-.27*mass)*(hand===1?.94:1.04);
+
+      // A short glove snap over a slower, centred diaphragm. Pitch drops
+      // before the gain falls, leaving several cycles at the chest frequency.
+      const thud=c.createOscillator(), pitch=thud.frequency, tail=(high?.32:.39)*weight;
+      pitch.setValueAtTime((high?231:186)*tuning,now);
+      pitch.exponentialRampToValueAtTime((high?91:73)*tuning,now+.023);
+      pitch.exponentialRampToValueAtTime(burst?36:48,now+.19);
+      voice(thud,now,tail,.57*weight,.002);
+      thud.start(now);
+      thud.stop(now+tail);
+      // Upper harmonics carry the strike on small speakers.
+      tone((high?367:258)*tuning,107,.2,.27*weight,.004,'triangle',.001,pan);
+      air(high?4080:1780,730,.062,(high?.78:.55)*(.72+mass*.45),0,.0006,pan);
+      air(high?1070:620,185,.204,.32+.58*mass,.005,.004,pan);
+      metal((high?896:428)*tuning,high?.077:.046,.007,(high?.31:.21)*weight);
+
+      // The plates unload as simulation resumes. Wider arcs whip past
+      // centre, rising blows vent upwards and heavy drives shed fragments.
+      const lift=variant==='upper', arc=variant==='hook';
+      air(lift?380:arc?2130:1340,lift?1740:270,.139+.03*accent,
+          .18+.066*accent,release,.016,arc?-pan*1.8:-pan);
+      if(tier>1 || counter || burst) {
+        tone(lift?128:196,lift?276:63,.22,.124*weight,release,'triangle',.005,-pan);
+        metal((counter?1210:734)*vary,counter?.09:.049,release+.009,.42);
+      }
+      if(variant==='drive' || tier===3 || burst) {
+        air(3620,1180,.18,.31,release+.026,.002,pan*1.7,1.46);
+        air(2260,920,.134,.23,release+.053,.002,-pan*2,1.93);
+      }
     }
     switch (key) {
       case 'walk':
@@ -186,18 +219,27 @@ export class Sound {
         tone(426,806,.175,.091,0,'triangle');
         air(1220,2770,.12,.152);
         break;
-      case 'punch':
-        air(1810*vary,284,.168,.48,0,.037);
-        tone(166,68,.161,.133,0,'sine',.029);
+      case 'punch': {
+        // Accelerate into the contact frame. Leave the attack transient to
+        // the actual collision, including when a swing gets interrupted.
+        const reach=.36*duration;
+        air(1420*vary,520,.061,.21,0,.002,pan*2);
+        air(340,variant==='upper'?2480:1590,reach+.028,.38,0,reach*.73,pan*1.8);
+        tone(94,variant==='hook'?158:216,reach+.018,.079,0,'triangle',reach*.56,pan);
+        if(tier>1 || variant==='drive')
+          air(1770,410,reach*.79,.23,reach*.19,reach*.45,-pan);
         break;
+      }
       case 'guard':
         air(418,1240,.14,.259,0,.019);
         tone(134,68,.152,.129,.037);
         break;
       case 'block':
-        tone(189,79,.183,.275,0,'triangle');
-        air(635,370,.122,.44);
-        metal(374,.102,.005,.28);
+        // A hard, shallow clank without the clean hit's low tail.
+        tone(274*vary,142,.135,.23,0,'triangle',.002,pan);
+        air(2050,640,.097,.53,0,.001,pan);
+        metal(529*vary,.118,.004,.25);
+        air(2480,870,.081,.19,release,.002,-pan);
         break;
       case 'dodge':
         air(590,2610,.288,.31,0,.065);
@@ -208,30 +250,46 @@ export class Sound {
         metal(1174.66,.076,.051,.64);
         air(2100,4900,.294,.118,.024,.033);
         break;
+      case 'hit':
       case 'counter':
-        impact(1.25);
-        tone(97,38,.393,.274,.013);
-        metal(998,.104,.019,.68);
+      case 'burst':
+        impact();
+        if(key==='burst') {
+          tone(81,412,release+.059,.132,.005,'triangle',release*.78);
+          tone(149,35,.568,.32,release);
+          air(3340,246,.383,.44,release);
+          metal(478,.087,release+.003,.83);
+        }
         break;
-      case 'hit': impact(1); break;
       case 'hurt':
         tone(143,34,.355,.381,0,'triangle');
         air(1130,174,.263,.58);
         tone(86,39,.231,.202,.153);
         break;
-      case 'burst':
-        air(273,5430,.34,.437,0,.104);
-        tone(79,710,.296,.19,0,'triangle',.101);
-        tone(185,32,.612,.397,.105);
-        air(4021,246,.445,.53,.105);
-        metal(478,.112,.108,.96);
+      case 'ko': {
+        // The winning punch sounds at contact. Split the housing under
+        // load, dump pressure on release, then slam down with the model.
+        const floor=release+.72;
+        metal(1172*vary,.129,.009,.57);
+        air(4600,1460,.156,.64,.023,.001,-pan*2);
+        air(2720,640,.142,.61,.074,.001,pan*2);
+        tone(107,44,.498,.37,.108,'triangle');
+        air(1180,90,.61,.54,release+.036);
+        metal(241,.142,release+.049,.62);
+        tone(604,91,.594,.098,release+.096,'triangle',.132,-pan);
+        air(1410,292,.49,.51,release+.235,.196,pan);
+        tone(132,35,.611,.71,floor);
+        tone(248,71,.286,.35,floor+.007,'triangle');
+        air(1330,110,.345,.88,floor,.001);
+        metal(326*vary,.144,floor+.016,.53);
+        for(const side of [-1,1]) {
+          const at=floor+(side<0?.058:.121);
+          air(4600,930,.189,.36,at,.001,side*.71,1.69);
+          tone(side<0?1973:2567,918,.152,.051,at,'sine',.002,side*.74);
+        }
+        for(const d of [.139,.316]) metal(840,.112,floor+d,1.04);
         break;
-      case 'ko':
-        tone(114,27,.926,.448);
-        air(1180,90,.712,.584);
-        metal(241,.194,.012,.81);
-        for(const d of [.29,.498]) metal(840,.118,d,1.06);
-        break;
+      }
       case 'win':
         riff([-12,-5,0,3,7,14],.098,.114,0,.94);
         riff([-12,-5,0],.006,.089,.487,1.26);

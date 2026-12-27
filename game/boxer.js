@@ -17,6 +17,15 @@ const xyz=(...a)=>new T.Euler(...a)
 const unitDown=V(0,-1,0)
 const both=[-1,1]
 
+// age is zero throughout hitstop. Release each section of the rig in turn,
+// then take the strain off the joint smoothly before the next punch.
+function impulse(age,peak,end,contact) {
+  if(age>=end)return 0
+  if(age<peak)return 1-(1-contact)*(1-age/peak)**2
+  const u=(age-peak)/(end-peak)
+  return 1-u*u*(3-2*u)
+}
+
 // Stacked mould sections. The fourth power profile rounds over the knuckles.
 function mould(rows,n=20,p=.68) {
   const verts=[],inds=[],power=x=>Math.sign(x)*Math.pow(Math.abs(x),p)
@@ -397,6 +406,8 @@ export function createBoxer(id=0) {
     })
   }
   buckets.clear()
+  const visor=head.children[0].material=finish.clone()
+  const armor=trunk.children[0].material=finish.clone()
 
   // Rig in root coordinates. Paired segments meet exactly at their anchors.
   const d=V(),p=V(),knee=V(),ankle=V(),elbow=V(),wrist=V(),hip=V()
@@ -406,51 +417,102 @@ export function createBoxer(id=0) {
     node.scale.set(build,2*d.length(),build)
     node.quaternion.setFromUnitVectors(unitDown,d.normalize())
   }
-  function pose(t=0,{side=1,wind=0,strike=0,hit=0,down=0,guard=0,high=true,stun=0}={}){
+  // The forward points on the visor, rib plate and glove move with the
+  // joints. Keep coordinates local to root, including for a rotated boxer.
+  let busyHand=0
+  const guardHand=hand=>hand===busyHand?-hand:hand
+  function target(high,hand,blocked,out=V()){
+    let joint
+    if(blocked){
+      joint=limbs[guardHand(hand)===1?1:0].fist
+      out.set(0,.064,.232)
+    }else if(high){
+      joint=head
+      out.set(hand*.075,-.076,tank||swift?.308:.277)
+    }else{
+      joint=trunk
+      out.set(hand*.071,.248,.248)
+    }
+    return out.multiply(joint.scale).applyQuaternion(joint.quaternion).add(joint.position)
+  }
+  function pose(t=0,{side=1,wind=0,strike=0,hit=0,down=0,guard=0,high=true,stun=0,impact,reduce=false}={}){
+    // The back hits the floor 90% through the 800 ms fall, then settles.
+    // Keep that timing with reduced motion, but omit the rebound.
+    if(down>0&&!reduce){
+      const fall=Math.max(0,(down-.05)/.85)
+      down=fall<1 ? fall*fall : 1-.038*sin(PI*Math.min(1,(fall-1)/.115))**2
+    }else if(reduce)down=Math.min(1,down/.9)
     const step=t*(swift?5.8:tank?3.5:4.35)+.8*id
     const idle=(1-down)*(1-stun)*(1-strike)
     const pull=wind*(1-strike)
+    busyHand=pull>.18||strike>.05?side:0
+    const blocked=impact?.kind==='block'&&!impact.ko
+    const face=impact?.high??true, hand=impact?.hand??-side
+    const hook=impact?.variant==='hook', upper=impact?.variant==='upper'
+    const age=(impact?.age??0)*(swift?1.1:tank?.9:1)*(impact?.ko?.58:1)
+    const strength=impact?.ko?1.28:(impact?.weight??1)
+    const weight=(reduce?.46:1)*(tank?.81:swift?1.05:1)*(1-down)*(1-.55*strike)
+    const push=blocked?0:weight*strength
+    const deflect=blocked?.58*weight*impulse(age,.036,.16,.44):0
+    // A head shot snaps the head before the shoulders follow. A body
+    // shot drives the pelvis back and folds the torso over the ribs.
+    const snap=push*(impact?impulse(age,face?.048:.102,.242,face?.24:.04):hit)
+    // A light jab mostly turns the helmet. The body and hanging arms start
+    // moving appreciably as punch weight rises.
+    const core=push*Math.min(1.1,.18+.95*strength)*(impact?impulse(age,face?.089:.058,.274,face?.07:.19):hit)
+    const arms=push*Math.min(1.1,strength)*(impact?impulse(age,.115,.286,.025):hit)
+    const twist=-hand*(hook?1.55:upper?.62:1)
+    const flare=(reduce?.22:1)*(impact?Math.max(0,1-age/.105):hit)
+    const heatHit=blocked?0:flare*Math.min(1.12,.18+.82*strength)
     const sway=(swift?.082:tank?.029:.053)*sin(step)*idle
     const bob=(swift?.033:tank?.012:.021)*cos(step*2+.2)*idle
-    const drop=.7*down
-    const shift=.11*side*pull-.15*side*strike+.11*side*hit
-    const h=1+bob-.105*pull-.052*strike+.024*hit-.14*stun-drop
-    const stepZ=.22*strike-.096*pull-.125*hit-.39*down
+    // Allow for the depth of each model's backpack when lying on its back.
+    const drop=(.69-.39*(build-1))*down
+    const shift=.11*side*pull-.15*side*strike+twist*core*(face?.113:.067)
+    const h=1+bob-.105*pull-.052*strike+core*(face?(upper?.059:.013):-.112)-.14*stun-drop
+    const stepZ=.22*strike-.096*pull-core*(face?.152:.228)-.035*deflect-.39*down
     waist.position.set(sway+shift*.41,h,stepZ*.61)
-    waist.rotation.set(-down*.35,-.21+side*(.21*pull-.33*strike),-.085*shift)
+    waist.rotation.set(-down*.35,-.21+side*(.21*pull-.33*strike)+.085*twist*core,-.085*shift)
     waist.scale.set(build,1,build)
     trunk.position.copy(waist.position)
     trunk.position.y+=.15
-    trunk.rotation.set(.097+stun*.18-.324*hit-1.44*down+strike*(high?.04:.24),
-      -.146*(1-strike)+.087*sin(step)*idle+side*(.55*pull-.72*strike+.12*hit),-.45*sway-shift*.75+stun*.075)
+    trunk.rotation.set(.097+stun*.18+core*(face?-.302:.25)-1.78*down+strike*(high?.04:.24),
+      -.146*(1-strike)*(1-down)+.087*sin(step)*idle+side*(.55*pull-.72*strike)+twist*core*.17,
+      -.45*sway-shift*.75+stun*.075)
     trunk.scale.set(build,1,build)
     function anchor(dst,x,y,z) {
       return dst.set(x*build,y,z*build).applyQuaternion(trunk.quaternion).add(trunk.position)
     }
     anchor(head.position,0,1.021,.094)
-    head.rotation.set(.042-.512*hit-1.41*down+.375*stun+.023*cos(step*2)*idle,
-      -.068-.065*sin(step)*idle+side*(.11*pull-.169*strike+.59*hit),-.1*sway+.23*stun-.16*side*hit)
-    finish.emissive.setRGB(.77*hit+.035*pull,.11*hit,.039*hit)
+    head.rotation.set(.042+snap*(face?(upper?-.59:-.42):.365)-1.52*down+.375*stun+.023*cos(step*2)*idle,
+      -.068-.065*sin(step)*idle+side*(.11*pull-.169*strike)+twist*snap*(face?.43:.15),
+      -.1*sway+.23*stun-.196*twist*snap)
+    finish.emissive.setRGB(.122*heatHit+.035*pull,.038*heatHit,.014*heatHit)
+    const local=face?visor:armor, remote=face?armor:visor
+    local.emissive.setRGB(.76*heatHit+.035*pull,.31*heatHit,.076*heatHit)
+    remote.emissive.copy(finish.emissive)
     glow.color.setScalar(1-.86*down)
     for(const {s,shoulder,upper,fore,fist,thigh,shin,boot} of limbs) {
       const jab=side===s?strike:0,load=side===s?pull:0
       const block=Math.max(0,guard)*(1-jab)
       const low=Math.max(0,-guard)*(1-jab)
       const heat=(.75+.16*sin(t*23))*load
-      fist.children[0].material.emissive.setRGB(.72*hit+.69*heat,.127*hit+.068*heat,.021*hit+.008*heat)
+      const catches=blocked&&s===guardHand(hand)
+      const brace=catches?deflect:0, spark=catches?flare:0
+      fist.children[0].material.emissive.setRGB(.108*heatHit+.69*heat+.081*spark,.03*heatHit+.068*heat+.41*spark,.012*heatHit+.008*heat+.63*spark)
       const right=swift?s===-1:s===1
       const shoulderPos=anchor(shoulder.position,s*(swift?.526:.563),.651+.114*jab+.112*load,.02+.1*jab)
       shoulder.quaternion.copy(trunk.quaternion)
       shoulder.rotateZ(s*(.065+.35*load+.15*jab))
       shoulder.scale.setScalar(build)
       const speed=step+(right?0:PI+.32)
-      const x=(right?.394:.42)*build-.113*block-.109*low+.452*load+.137*hit+.231*stun+.041*sin(speed)*idle
-      const y=(right?.819:.751)+.128*block-.313*low+load*(high?.351:-.283)-.149*hit-.413*stun+.049*sin(speed+.82)*idle
-      const z=(right?.636:.509)+.071*block-.042*low-.332*load-.145*stun+.042*sin(speed)*idle
+      const x=(right?.394:.42)*build-.113*block-.109*low+.452*load+arms*(face?.159:.057)+.231*stun+.041*sin(speed)*idle-.042*brace
+      const y=(right?.819:.751)+.128*block-.313*low+load*(high?.351:-.283)-arms*(face?.172:.116)-.413*stun+.049*sin(speed+.82)*idle+.041*brace
+      const z=(right?.636:.509)+.071*block-.042*low-.332*load-.145*stun+.042*sin(speed)*idle-.1*brace
       fist.position.set(waist.position.x+s*x,h+y,stepZ+z)
         .lerp(p.set(s*.063,high?1.91:1.35,1.649),jab)
-        .lerp(p.set(s*1.15,.265,-.74),down)
-      fist.rotation.set(-.24+1.69*jab+.16*block+.54*load+.64*down,
+        .lerp(p.set(s*1.15,.35*build,-.74),down)
+      fist.rotation.set(-.24+1.69*jab+.16*block+.54*load+.64*down-.18*brace,
         s*(.18-.32*block-.23*jab+.27*load),s*(.272+.37*low-.51*load-.36*jab-.615*stun-.81*down))
       fist.scale.setScalar(build*(.95+.06*jab))
       wrist.set(0,-.25*build,0).applyQuaternion(fist.quaternion).add(fist.position)
@@ -474,5 +536,5 @@ export function createBoxer(id=0) {
     }
   }
   pose(0)
-  return {root,pose}
+  return {root,pose,target}
 }

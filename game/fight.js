@@ -1,3 +1,4 @@
+import {CONTACT,styleAt,contactInfo,strikePose} from './strike.js'
 import {foes,level,maxhp} from './data.js'
 const {round,min,max,sin,PI}=Math
 const clip=v=>min(1,max(0,v))
@@ -17,6 +18,8 @@ export class Fight{
   this.time=1.35
   this.over=''
   this.freeze=0
+  this.impact=null
+  this.string=0
   this.hold=false
   this.slipInput=null
   this.slipHold=0
@@ -67,7 +70,9 @@ export class Fight{
   }
   if(this.state==='intro'||!['j','k','u','i','l'].includes(cmd))return
   if(this.lock>0||this.stagger>0||this.slip>.12){
-   this.buffer={cmd,until:this.timer+.15};return
+   // From contact through recovery, keep the next punch ready. Only the last command is kept.
+   const reserve=this.punch?.done?max(.15,this.lock+.05):.15
+   this.buffer={cmd,until:this.timer+reserve};return
   }
   const force=cmd==='l',hand='ju'.includes(cmd)?-1:1
   if(force&&this.power<100){this.emit('empty');return}
@@ -78,7 +83,8 @@ export class Fight{
   this.spend(cost);this.blocking=false
   this.high=!'ui'.includes(cmd)
   this.lock=force?.64:hand===1?.37:.275
-  this.punch={hand,force,duration:this.lock,done:false}
+  const count=this.comboTime>CONTACT*this.lock?this.string+1:1
+  this.punch={hand,high:this.high,force,duration:this.lock,done:false,combo:this.combo,...styleAt(count,force)}
   this.buffer=null
   this.emit('punch')
  }
@@ -90,6 +96,7 @@ export class Fight{
   let closed=!force&&!counter&&this.guard===+this.high
   const alt=hand!==this.last&&this.comboTime>0&&this.combo>0
   this.combo=closed?0:alt?this.combo+1:1
+  this.string=closed?0:this.string+1
   this.longest=max(this.longest,this.combo)
   this.comboTime=.81
   this.last=hand
@@ -98,12 +105,14 @@ export class Fight{
   if(!closed){
    this.clean++;if(counter)this.counters++
    this.power=min(100,this.power+(force?0:9+(this.has(12)?5:0)))
-   this.hit=1;this.freeze=force?.101:counter?.068:.029
+   this.hit=1
    if(!counter)this.guard=+this.high
    if(force){this.change('open',.87);this.dizzy=.85}
   }
   this.hp=max(0,this.hp-dealt)
-  this.emit(closed?'block':force?'burst':counter?'counter':'hit',dealt)
+  this.impact=contactInfo(this.punch,closed?'block':force?'burst':counter?'counter':'hit',this.combo,!this.hp)
+  this.freeze=this.impact.stop
+  this.emit(this.impact.kind,dealt)
   if(!this.hp)this.finish('win')
  }
  sequence(){
@@ -139,19 +148,25 @@ export class Fight{
    this.report=.36;this.emit('guard')
   }else{
    this.p.hp=max(0,this.p.hp-dmg)
-   this.received+=dmg;this.stagger=.3;this.combo=0
+   this.received+=dmg;this.stagger=.3;this.combo=this.string=0
    this.punch=null;this.lock=0;this.left=this.right=0;this.report=0
-   this.freeze=.058;this.emit('hurt',dmg)
+   this.freeze=max(this.freeze,.058);this.emit('hurt',dmg)
    if(!this.p.hp)this.finish('loss')
   }
  }
  finish(result){this.over=result;this.change(result,1.32);this.slip=0;this.releaseSlip();this.blocking=false;this.emit(result==='win'?'ko':'loss')}
  step(dt){
-  if(this.freeze>0){this.freeze-=dt;return}
+  if(this.freeze>0){
+   const paused=min(dt,this.freeze)
+   this.freeze-=paused
+   dt-=paused
+   if(dt<1e-9)return
+  }
+  if(this.impact&&(this.impact.age+=dt)>(this.impact.ko?1.32:.6))this.impact=null
   this.time-=dt
   for(let key of ['slip','slipCD','stagger','lock','regen','comboTime','dizzy'])this[key]=max(0,this[key]-dt)
   if(this.state!=='intro'&&!this.over)this.timer+=dt
-  if(this.comboTime===0)this.combo=0
+  if(this.comboTime===0)this.combo=this.string=0
   if(this.slipHold>0){
    this.slipHold=max(0,this.slipHold-dt)
    if(this.slipHold<1e-8){this.slipHold=0;this.emit('slipEnd')}
@@ -162,10 +177,10 @@ export class Fight{
   this.hit=max(0,this.hit-dt*5)
   if(this.punch){
    const swing=this.punch
-   let progress=clip(1-this.lock/swing.duration)
-   let value=sin(PI/2*(progress<.42?progress/.42:(1-progress)/.58))
+   const pose=strikePose(swing,this.lock)
+   const progress=pose.p,value=pose.thrust
    this.left=swing.hand<0?value:0;this.right=swing.hand>0?value:0
-   if(!this.over&&!swing.done&&progress>=.36)this.hitFoe()
+   if(!this.over&&!swing.done&&progress>=CONTACT)this.hitFoe()
    if(!this.lock)this.punch=null
   }
   if(this.buffer){
@@ -203,7 +218,7 @@ export class Fight{
    }
   }
   const fraction=1-clip(this.time/(this.full||1))
-  this.anim={side:this.side,high:this.aim,wind:this.state==='wind'?fraction**.6:+(this.state==='strike'&&fraction<.5),
-   strike:this.state==='strike'?sin(PI*fraction)**.7:0,hit:this.hit,stun:this.state==='open'?.62:0,down:this.over==='win'?clip(fraction*1.7):0}
+  this.anim={impact:this.impact,side:this.side,high:this.aim,wind:this.state==='wind'?fraction**.6:+(this.state==='strike'&&fraction<.5),
+   strike:this.state==='strike'?sin(PI*fraction)**.7:0,hit:this.hit,stun:this.state==='open'?.62:0,down:this.over==='win'?clip(fraction*1.65):0}
  }
 }

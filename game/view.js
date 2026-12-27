@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {makeFX} from './impact.js'
+import {strikePose,CONTACT} from './strike.js'
 import {software} from './software.js'
 import {createBoxer} from './boxer.js'
 import {createGloves} from './gloves.js'
@@ -12,6 +14,9 @@ export function createView(canvas){
  let quality=1,slow=0,prev=0
  renderer.autoClear=false
  const scene=new T.Scene(),front=new T.Scene(),cam=new T.PerspectiveCamera(61,1,.04,34),fistCam=new T.PerspectiveCamera(60,1,.01,8)
+ const fx=makeFX(canvas,scene)
+ const origin=new T.Vector3(),aim=new T.Vector3(),point=new T.Vector3(),deck=new T.Vector3()
+ let previousImpact
  const gloves=createGloves();front.add(gloves.root)
  function lights(s){
   let sky=new T.HemisphereLight(0xd6edff,0x8aa3ff,1.56);s.add(sky)
@@ -22,9 +27,9 @@ export function createView(canvas){
  const up=new T.Vector3(0,1,0),turnLight=lights(scene);lights(front)
  const groundShadow=new T.MeshBasicMaterial({map:shadowMap(),transparent:true,depthWrite:false})
  const pool=[],bots=new Map()
- let sparring=-1,floor=-1,station,x,y,d,tween=0,move=0,sx,sy,sd,aspect=1,t=0,combat=0,flash=0,shake=0,kick=0,slip=0,guard=0
+ let sparring=-1,floor=-1,station,x,y,d,tween=0,move=0,sx,sy,sd,aspect=1,t=0,combat=0,shake=0,kick=0,slip=0,guard=0
  function resize(){
-  aspect=innerWidth/innerHeight
+  fx.resize();aspect=innerWidth/innerHeight
   renderer.setPixelRatio(quality*min(window.devicePixelRatio,1.6,Math.sqrt(2300000/(innerWidth*innerHeight))))
   renderer.setSize(innerWidth,innerHeight,false);fistCam.aspect=cam.aspect=aspect;fistCam.updateProjectionMatrix()
  }
@@ -68,7 +73,12 @@ export function createView(canvas){
   else slow=max(0,slow-1)
   if(slow>13&&quality>.63){quality-=.13;slow=0;resize()}
   prev=now
-  t+=dt
+  const hit=b?.impact,swing=b?.punch
+  const paused=b?.freeze>0
+  const q=swing?strikePose(swing,paused&&swing.done?swing.duration*(1-CONTACT):b.lock):null
+  const clock=paused?0:dt
+  const time=hit?hit.age+hit.stop-max(0,b.freeze):0
+  t+=clock
   if(x!==p.x||y!==p.y||d!==p.d){
    sx=x;sy=y;sd=d;x=p.x;y=p.y;d=p.d;move=sd===d?1:0
    if(sd-d>2)sd-=4;if(sd-d< -2)sd+=4
@@ -82,15 +92,24 @@ export function createView(canvas){
   const [dx,dy]=dirs[d]
   const anim=b?.anim||{}
   const target=b?.dodging?b.dir:0
-  slip=tran(slip,target,dt*9)
-  guard=tran(guard,+(b?.blocking||false),dt*11)
-  shake=max(0,shake-dt*6.5);kick=max(0,kick-dt*5);flash=max(0,flash-dt*7)
+  slip=tran(slip,target,clock*9)
+  guard=tran(guard,+(b?.blocking||false),clock*11)
+  shake=max(0,shake-dt*6.5);kick=max(0,kick-dt*5)
+  // The view moves with the shoulder, then kicks briefly in the opposite direction.
+  // Keep the HUD stable and the impact point registered during the intentional stop.
   const vibe=reduce?0:1,amp=vibe*shake
-  cam.position.set(ax*step+dx*dis-dy*slip*.36+amp*sin(t*90)*.045,
-   1.66+.07*close+vibe*((gl?.01:0)*sin(t*1.9)+walk*.036-abs(slip)*.073+amp*.069*cos(t*120)),
-   ay*step+dy*dis+dx*slip*.36+amp*cos(t*82)*.064)
-  cam.rotation.set(-.068-.045*close+amp*.031*cos(t*73),yaw+slip*.077,-slip*.08*vibe+amp*sin(t*45)*.035,'YXZ')
-  cam.fov=61+wide*10+kick*3*vibe;cam.updateProjectionMatrix();turnLight(yaw)
+  const weight=hit?.weight??0, side=hit?.hand??1, age=hit?.age??0
+  const floorKick=hit?.ko&&age>=.72?max(0,1-(age-.72)*6)**2:0
+  const push=vibe*(q?.torso||0)*(swing?.force?1:swing?.hand===1?.66:.41)
+  const wave=weight*weight*vibe*max(0,1-time/.16)**2
+  const bump=weight*vibe*max(0,1-age/.23)**2
+  const kickX=side*wave*sin(142*time)*.016
+  const kickY=wave*cos(159*time)*.021+vibe*floorKick*.048*sin((age-.72)*112)
+  cam.position.set(ax*step+dx*dis-dy*(slip*.36+kickX)+amp*sin(t*90)*.045,
+   1.66+.07*close+kickY+vibe*((gl?.01:0)*sin(t*1.9)+walk*.036-abs(slip)*.073+amp*.069*cos(t*120)),
+   ay*step+dy*dis+dx*(slip*.36+kickX)+amp*cos(t*82)*.064)
+  cam.rotation.set(-.068-.045*close+amp*.031*cos(t*73),yaw+slip*.077,-slip*.08*vibe+push*(swing?.hand||0)*.024+side*wave*.021+amp*sin(t*45)*.035,'YXZ')
+  cam.fov=61+wide*10+kick*3*vibe-push*2.3-bump*(hit?.ko?4.6:2.1)+floorKick*vibe*2;cam.updateProjectionMatrix();cam.updateMatrixWorld();turnLight(yaw)
   embers.position.copy(cam.position);embers.position.y=sin(t*.4)*.41;embers.rotation.y=t*.018
   station.update(p,t)
   for(const e of pool){
@@ -98,13 +117,35 @@ export function createView(canvas){
    e.body.visible=active||(!p.done[e.key]&&abs(e.x-ax)+abs(e.y-ay)<5)
    if(!e.body.visible) continue
    e.body.rotation.y=Math.atan2(ax-e.x,ay-e.y)
-   e.g=tran(e.g,active&&!b.over&&b.state==='idle'?(b.guard?1:-1):0,dt*6)
-   e.bot.pose(t,active?{...anim,guard:e.g}:{guard:0})
+   e.g=tran(e.g,active&&!b.over&&b.state==='idle'?(b.guard?1:-1):0,clock*6)
+   e.bot.pose(t,active?{...anim,guard:e.g,reduce}:{guard:0})
+   if(active){
+    if(hit&&hit!==previousImpact){
+     e.bot.target(hit.high,hit.hand,hit.kind==='block',origin)
+     e.body.localToWorld(origin)
+    }
+    if(hit)point.copy(origin).project(cam)
+    if(hit?.ko){
+     deck.set(0,.19,-1.04)
+     e.body.localToWorld(deck).project(cam)
+    }
+    if(swing?.done)aim.copy(point)
+    else if(swing){
+     const defended=!swing.force&&b.state!=='open'&&b.guard===+swing.high
+     e.bot.target(swing.high,swing.hand,defended,aim)
+     e.body.localToWorld(aim).project(cam)
+    }
+   }
   }
-  sparkLight.position.set(x*step+dx*3.45,1.92,y*step+dy*3.45);sparkLight.intensity=flash*11
-  gloves.pose(reduce?0:t,{aspect,combat:close,punchL:b?.left??0,punchR:b?.right??0,high:b?.high??true,guard,walk:walk*vibe,dodge:slip,hit:kick})
+  previousImpact=hit
+  sparkLight.position.copy(origin).lerp(cam.position,.24)
+  sparkLight.color.set(hit?.kind==='block'?0x36cfff:hit?.variant==='upper'?0x6affff:0xff9a27)
+  sparkLight.intensity=vibe*weight*max(0,1-time/.19)*3.7
+  const tip=gloves.pose(reduce?0:t,{aspect,combat:close,swing,pose:q,target:aim,
+   guard,walk:walk*vibe,dodge:slip,hit:kick,press:swing?.done?bump:0})
+  fx.draw(cam,origin,point,hit,time,swing,q,tip,reduce,deck)
   renderer.clear();renderer.render(scene,cam);renderer.clearDepth();renderer.render(front,fistCam)
  }
  function tran(a,b,v){return a<b?min(a+v,b):max(a-v,b)}
- return {draw,impact(type){if(type==='hurt'){kick=1;shake=1}else if(type==='burst'||type==='counter'){shake=.61;flash=1}else if(type==='hit'){shake=.24;flash=.48}}}
+ return {draw,impact(type){if(type==='hurt'){kick=1;shake=1}}}
 }

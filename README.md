@@ -10,7 +10,11 @@
 
 W または ↑ で正面へ進みます。A / D または ← / → で90度ずつ旋回します。来た道に戻るには同じ方向に2回旋回してから前進してください。
 
-F で交戦。相手が顔を守る間に I で右のボディを入れ、守りが下がったら J で左の顔打ちにつなげます。
+F で交戦。最初の相手には **I → J → I → J** の順に、一発ずつ試してください。右で胴を打ち、守りが下がったら左で顔を狙います。拳が当たって動きが止まった間に、次の一発を予約できます。最後に押した一つが残ります。
+
+有効打を約0.81秒以内につなぐと、ストレートからフック、アッパー、踏み込む強打へと動きが変わります。さらに続けばフックに戻ります。画面が止まっている時間は数えません。同じ手でも軌道は変わりますが、HIT数と連打倍率は左右交互に当てると伸びます。相手に防がれるか、自分が被弾すると途切れます。
+
+**Try the first fight** — Press F, then I → J → I → J, one punch at a time. During each impact pause you can queue one follow-up. Quick clean hits change the swing. Alternate hands to build the HIT count and earn bonus damage.
 
 戦闘では矢印の方向に合わせて、A / D、← / → または画面上の回避ボタンを押します。**回避はスタミナ（ST）が0でも使えます。** 短押しでも長押しでもSTを消費せず、自然回復も遅れません。
 
@@ -35,10 +39,10 @@ F で交戦。相手が顔を守る間に I で右のボディを入れ、守り
 
 ## 設計と検証
 
-- [設計書と調査編](DungeonBoxer-Design.pdf) にマップ、対戦相手、フレーム内の判定順、LP と育成、検証結果、出典とプレイテスト案を収録しています。攻略情報を含みます。
+- [設計書と調査編](DungeonBoxer-Design.pdf) にマップ、対戦相手、時間判定、LP と育成、検証結果、出典とプレイテスト案を収録しています。S09〜S10 で拳の加速、ヒットストップ、連打の演出を解説します。攻略情報を含みます。
 - [調査メモ](game/RESEARCH.md) に参考作と研究の根拠、仮説を記載しました。
 - Node.js 22 以降で `npm ci`、`npm test`、`npm run balance`、`npm run build` の順で実行します。ビルド結果はルートの `index.html` です。
-- `game/main.js` が探索とUI、`fight.js` が戦闘、`data.js` が階層と機体・スキル情報です。`view.js`、`station.js`、`boxer.js`、`gloves.js` が3D描画、`sound.js` がWeb Audioの音響です。
+- `game/main.js` が探索とUI、`fight.js` が戦闘、`data.js` が階層と機体・スキル情報です。`strike.js` が打撃の軌道と停止時間、`impact.js` が命中演出、`view.js`、`station.js`、`boxer.js`、`gloves.js` が3D描画、`sound.js` がWeb Audioの音響です。
 - 自動操作の比較は試合を楽しめるかどうかの測定を含みません。WebGL 2 が無効な場合は同一モデルを CPU で描画します。光沢や粒子表現を簡略化しており、低速端末では動作が遅くなる場合があります。GPU による描画が不安定な場合は、URL の末尾に `?renderer=cpu` を付けて切り替えられます。
 
 ## GitHub Pages

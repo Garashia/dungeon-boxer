@@ -194,24 +194,50 @@ export function createGloves() {
   const root=new T.Group(), left=model(),right=left.clone();
   root.add(left,right);
 
+  // Work in camera space. The target is measured in normalized screen coordinates
+  // by the opponent camera. Translate the padded knuckles onto it even on phones.
+  const FOV=1.15470054, tip=V(),base=new T.Quaternion(), toward=V(),angles=new T.Euler()
+  const aim=V(0,0,1), projected={x:0,y:0}
   function pose(t,s={}) {
-    const {aspect=16/9,punchL=0,punchR=0,high=true,guard=0,walk=0,dodge=0,hit=0,combat=0}=s;
-    const size=min(1.09,pow(aspect*.5625,.64));
+    const {aspect=16/9,guard=0,walk=0,dodge=0,hit=0,combat=0,swing,pose:q,target,press=0}=s
+    const size=min(1.09,pow(aspect*.5625,.64))
+    const narrow=max(0,min(1,1.5-aspect))
     for(let i=0;i<2;i++) {
-      const side=i*2-1, obj=i?right:left, punch=i?punchR:punchL;
-      const bob=.007*sin(2.3*t+side*.64)+walk*.019*sin(t*10+side*1.57);
-      const narrow=max(0,min(1,1.5-aspect));
-      const x=side*(.322-.049*combat-.140*guard+.008*cos(t*1.9+side)+narrow*(.036+.052*guard))*(1-punch)+side*punch*.045;
-      const y=.538+bob-combat*.11-guard*.133+hit*.038-punch*(high ? .413 : .28);
-      const depth=.93+.44*punch;
-      obj.position.set(x*aspect*1.1547*depth,-y*depth,-depth);
-      const base=new T.Quaternion().setFromUnitVectors(V(0,0,1),obj.position.clone().negate().normalize());
-      obj.quaternion.setFromEuler(new T.Euler(-.59-.38*punch,-side*(-.155+.050*punch+.03*dodge),side*(.416-.30*guard+.12*punch+.022*sin(t*1.8)),'ZYX'));
-      obj.quaternion.premultiply(base);
-      const scale=.244*size*(1+.16*combat+.22*punch);
-      obj.scale.set(-side*scale,scale,scale);
+      const side=i*2-1,obj=i?right:left
+      const active=swing?.hand===side, other=swing&&!active?q.torso:0
+      const push=active?q.thrust:0,wind=active?q.pull:0
+      const hook=active&&swing.variant==='hook', upper=active&&swing.variant==='upper'
+      const drive=active&&swing.variant==='drive', twist=active?q.roll:0
+      const bob=.007*sin(2.3*t+side*.64)+walk*.019*sin(t*10+side*1.57)
+      const rest=side*(.322-.049*combat-.140*guard+.008*cos(t*1.9+side)+narrow*(.036+.052*guard))
+      const depth=.93+push*(drive?.59:hook?.40:.5)-wind*.095-other*.07
+      const x=rest*(1-push)+side*(.056*push+other*.018)
+      const y=.538+bob-combat*.11-guard*.133+hit*.038-(swing?.high?.483:.249)*push-other*.049
+      obj.position.set(x*aspect*FOV*depth,-y*depth,-depth)
+      base.setFromUnitVectors(aim,toward.copy(obj.position).negate().normalize())
+      const pitch=-.59+wind*.18-twist*(upper?.035:hook?.21:.32)
+      const yaw=side*(.155-.03*dodge+twist*(upper?.42:hook?-.19:drive?-.25:-.06))
+      const roll=side*(.416-.30*guard+twist*(hook?.81:upper?-.33:drive?.44:.15)+.022*sin(t*1.8)+other*.14+wind*.11)
+      obj.quaternion.setFromEuler(angles.set(pitch,yaw,roll,'ZYX')).premultiply(base)
+      const scale=.244*size*(1+.16*combat+.17*push+.07*wind)
+      const squeeze=active?press:0
+      obj.scale.set(-side*scale*(1+squeeze*.055),scale*(1-squeeze*.087),scale*(1+squeeze*.04))
+      if(!active||!target)continue
+      tip.set(0,1.28,.195).multiply(obj.scale).applyQuaternion(obj.quaternion).add(obj.position)
+      const z=-tip.z,F=FOV*z,blend=min(1,max(0,push))
+      const arc=q.curve,exit=q.follow
+      // A hook travels across the visor, an uppercut rises from below.
+      // The back hand loads to the outside before the shoulder rolls through.
+      const across=side*(wind*(hook?.085:.036)+arc*(hook?.19:upper?-.028:.012)-exit*(hook?.104:drive?.062:.019))
+      const lift=-wind*(upper?.15:drive?.081:.034)+arc*(hook?.112:upper?-.184:.017)+exit*(upper?.125:drive?.069:.033)
+      const dx=(target.x*.5*aspect*F-tip.x)*blend+across*F*min(1,aspect*1.11)
+      const dy=(target.y*.5*F-tip.y)*blend+lift*F
+      obj.position.x+=dx;obj.position.y+=dy
+      projected.x=.5+(tip.x+dx)/(F*aspect)
+      projected.y=.5-(tip.y+dy)/F
     }
+    return swing?projected:null
   }
-  pose(0);
-  return {root,pose};
+  pose(0)
+  return {root,pose}
 }

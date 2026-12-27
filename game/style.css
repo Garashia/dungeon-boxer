@@ -83,7 +83,7 @@ kbd{font:1.18rem Tech;display:inline-flex;align-items:center;justify-content:cen
 #opponent .ic,#opponent small{color:#ff516a}#opponent small{font:1.3rem Race}
 #opponent span{margin-left:auto;font:1.62rem Tech}
 #opponent .track{color:var(--red);height:1rem}
-#cue{position:absolute;top:62%;left:50%;transform:translate(-50%,-50%);text-align:center;background:#08101deb;box-shadow:0 3px 8px #0006;font-size:1.3rem;letter-spacing:.04em;padding:.55rem 1.75rem;white-space:nowrap;border-bottom:3px solid currentColor}
+#cue{position:absolute;top:72%;left:50%;transform:translate(-50%,-50%);text-align:center;background:#08101deb;box-shadow:0 3px 8px #0006;font-size:1.3rem;letter-spacing:.04em;padding:.55rem 1.75rem;white-space:nowrap;border-bottom:3px solid currentColor}
 #cue i{position:absolute;bottom:0;left:0;height:.32rem;background:currentColor}
 #cue.warn{color:white;background:#c30f2b;font-size:1.6rem}
 #cue.now,#cue.opening{color:var(--ink);background:var(--gold);font-size:1.88rem}
@@ -92,7 +92,14 @@ kbd{font:1.18rem Tech;display:inline-flex;align-items:center;justify-content:cen
 #cue.finish{font:8.8rem/1 Race;color:var(--gold);text-shadow:0 .06em #131126,0 .09em #ff664e;border:0;box-shadow:none;background:none;top:47%;transform:translate(-50%,-50%) rotate(-6deg)}
 #combo{position:absolute;left:73%;top:35%;font:2rem Race;color:var(--gold);text-shadow:.06em .08em #070d1b}#combo b{font:4.35rem Race}
 #signals strong{position:absolute;top:33%;white-space:nowrap;font:2.7rem Race;color:white;text-shadow:.04em .06em #0e0b1b;animation:pop .73s both}
-#signals i{width:2.2rem;height:.2rem;position:absolute}
+#impact{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#cue:empty{display:none}
+#signals strong.contact{transform:translateX(-50%) rotate(-7deg);font-size:calc(1.92rem + 1.53rem * var(--mass));paint-order:stroke fill;-webkit-text-stroke:.11em #0b1220;text-shadow:.02em .1em #0b1220;animation:damage .58s both}
+#signals .contact.counter,#signals .contact.burst{font-size:min(6vw,2.85rem)}
+@keyframes damage{0%{scale:.88;opacity:1}12%{scale:1.23;translate:0 -.17em}28%,63%{opacity:1;scale:1}100%{opacity:0;translate:0 -1.16em;scale:.92}}
+#cue.finish:not(:empty){animation:decide .38s both}
+@keyframes decide{0%{scale:1.9;opacity:0}28%{scale:.87;opacity:1}56%{scale:1.07}100%{scale:1}}
+.reduced #cue.finish:not(:empty),.reduced #signals strong.contact{animation:none}
 #signals .burst,#signals .counter,#signals .perfect{color:var(--gold)}
 #signals .block,#signals .guard,#signals .slipped{font-size:1.97rem;color:#91ecff}
 #signals .hurt{color:#ff4250;top:55%}
@@ -155,7 +162,7 @@ kbd{font:1.18rem Tech;display:inline-flex;align-items:center;justify-content:cen
  #fightpad .force{bottom:9.25rem;height:3.44rem}
  #fightpad kbd{display:none}
  #signals strong{font-size:2.18rem}#signals .counter{font-size:1.73rem}
- #cue{top:64%}#cue.finish{font-size:6.6rem}
+ #cue{top:min(68%,calc(100% - 16rem))}#cue.finish{font-size:6.6rem}
  #combo{top:19%;left:auto;right:var(--edge)}
  .node{min-height:3.59rem}
 }
@@ -168,7 +175,8 @@ kbd{font:1.18rem Tech;display:inline-flex;align-items:center;justify-content:cen
  .fighting #stats{top:var(--edge);width:20rem}
  #opponent{left:53%;width:34vw;transform:translateX(-50%)}
  #fightpad .force{bottom:0}
- #combo{top:29%;right:16%}
+ #combo{top:27%;right:13%;left:auto}
+ #cue{top:72%}
  #nav{grid-template-columns:repeat(3,3.9rem)}
  .navkey,.square{height:3.6rem}
  #fightpad button{min-width:7rem;height:4rem}
@@ -191,3 +199,6 @@ kbd{font:1.18rem Tech;display:inline-flex;align-items:center;justify-content:cen
  #action{bottom:20%}
  #cue{top:60%}
 }
+
+#cue.victory:not(:empty){font-size:clamp(6.4rem,min(23vh,28vw),15rem);letter-spacing:-.04em;padding:0 .37em .06em .21em;text-shadow:.018em .026em #fff4bb,.045em .066em #eb3211,.06em .083em #551223,.08em .115em #090d18;isolation:isolate}
+#cue.victory:not(:empty):before{content:"";z-index:-1;position:absolute;inset:17% -18% 4% -23%;transform:rotate(2deg);background:linear-gradient(110deg,#130a19,#070a17 56%,#461119);clip-path:polygon(3% 29%,23% 22%,13% 16%,89% 0,83% 12%,100% 17%,88% 26%,94% 40%,83% 65%,99% 68%,73% 80%,82% 86%,17% 100%,25% 88%,0 82%,16% 69%,9% 61%,17% 43%)}

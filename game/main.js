@@ -103,7 +103,7 @@ function controls(){
 }
 function show(){
  document.documentElement.lang=opt.en?'en':'ja'
- $('game').className=b?'fighting':'exploring'
+ $('game').className=(b?'fighting':'exploring')+(opt.reduce?' reduced':'')
  let html='<div class="shade"></div><div id="hurt"></div><div class="brand">'+logo+'<span>DUNGEON <b>BOXER</b></span></div>'+stats()+topMenu()
  if(!b){
   html+=compass()+btn('m','<div class="floor">'+loc()+icon('expand')+'</div>'+map(false)+'<div class="coords">X '+pad(p.x)+'　 Y '+pad(p.y)+'<span> M </span></div>','minimap',tr('マップを開く','Open map'))+
@@ -125,7 +125,7 @@ function hud(){
  const {state,side,time,full,guard,combo,hp:foehp,power}=b
  setText('foehp',foehp);$('foebar').style.width=foehp/b.max*100+'%'
  let s='',c=''
- if(b.over){s=b.over==='win'?'K.O.':'DOWN';c='finish'}
+ if(b.over){s=b.over==='win'?(b.freeze>0?'':'K.O.'):'DOWN';c=b.over==='win'?'finish victory':'finish'}
  else if(state==='intro'){s='FIGHT!';c='finish'}
  else if(state==='strike'&&b.resolved){s=b.report>0?'OK!':'HIT';c=b.report>0?'opening':'warn'}
  else if(state==='wind'||state==='strike'){
@@ -153,8 +153,8 @@ function hud(){
 }
 function event(type,n){
  if(type==='slipEnd'){hint('もう一度押すと回避','Release and press again to slip');return}
- if(['hit','hurt','counter','burst'].includes(type))view.impact(type)
- if(!['slipped','protocol','empty','tired'].includes(type))audio.play(type)
+ if(type==='hurt')view.impact(type)
+ if(!['slipped','protocol','empty','tired'].includes(type))audio.play(type,type==='punch'?b.punch:b?.impact)
  if(type==='protocol'){audio.play('loot');toast(icon('bolt')+protocol()[p.protocol]);return}
  if(type==='empty'||type==='tired'){hint(type==='empty'?'バースト未充填':'スタミナ不足',type==='empty'?'Burst not ready':'Low stamina');return}
  if(!b||!$('signals'))return
@@ -163,16 +163,16 @@ function event(type,n){
  if(type==='hurt'){$('hurt').animate([{opacity:.88},{opacity:0}],{duration:520})}
  const tag=document.createElement('strong')
  tag.className=type;tag.textContent=title+(n||'')
- tag.style.left=(type==='hurt'?46:b.last===1?60:28)+'%'
- $('signals').append(tag);setTimeout(()=>tag.remove(),740)
- if(['block','guard','hurt','slipped','perfect'].includes(type))return
- for(let i=0;i<(opt.reduce?0:type==='hit'?7:17);i++){
-  const angle=Math.random()*Math.PI*2,r=47+Math.random()*130
-  const ray=document.createElement('i')
-  ray.style.cssText='left:'+(50+4*b.last)+'%;top:'+(b.high?27:54)+'%;transform:rotate('+angle+'rad);background:'+(i%2?'#fff':'#ffc323')
-  $('signals').append(ray)
-  ray.animate([{translate:'0',opacity:1},{translate:(Math.cos(angle)*r)+'px '+(Math.sin(angle)*r)+'px',opacity:0}],200+Math.random()*130).onfinish=()=>ray.remove()
+ tag.style.left=(type==='hurt'?46:b.last===1?68:30)+'%'
+ if(['hit','counter','burst','block'].includes(type)){
+  const hit=b.impact
+  tag.classList.add('contact')
+  tag.style.setProperty('--mass',Math.min(1.15,hit.weight))
+  tag.style.top=(hit.high?35:49)+'%'
+  if(hit.ko)return
  }
+ $('signals').append(tag);setTimeout(()=>tag.remove(),740)
+
 }
 function dialog(name){
  panel=name
@@ -197,7 +197,7 @@ function dialog(name){
   title=tr('操作とルール','How to play');eyebrow='FIELD MANUAL'
   txt=[
    ['01　'+tr('迷宮を進む','Explore'),tr('W または ↑ で前進。A / D または ← / → で旋回。戻るときは同じ方向に2回旋回して前進。F で正面の敵と戦うか、装置を使う。M で地図を開く。全機を倒してリフトへ進もう。','W or ↑ to move forward. A/D or ←/→ to turn. Turn twice to go back. F to fight or use a device. M opens the map. Defeat every unit, then take the lift.')],
-   ['02　'+tr('ガードの隙を突く','Punch through'),tr('顔には J / K、胴には U / I。構えが変わったら上下を打ち分ける。左右を交互に当てると威力が上がる。黄色い ST が減ったら手を休める。','J/K to the head, U/I to the body. Switch targets when the guard shifts. Alternate hands to build combos. Rest to refill yellow stamina.')],
+   ['02　'+tr('ガードの隙を突く','Punch through'),tr('顔には J / K、胴には U / I。構えが変わったら上下を打ち分ける。続けて当てると拳の軌道が変化。左右交互なら威力も上がる。命中時に次の一打を入力できる。黄色い ST が減ったら手を休める。','J/K to the head, U/I to the body. Switch targets when the guard shifts. Chain hits for different punches. Alternate hands for extra damage. Queue the next punch on contact. Rest to refill yellow stamina.')],
    ['03　'+tr('かわして反撃','Slip and counter'),tr('矢印の方向に A / D または ← / → で回避。スタミナ消費なし。長押しで最長5秒。続けるには離して再入力。直前に押すとジャスト回避。黄色のフェイントに注意。回避中もパンチで反撃できる。Space 長押しでガード、ゲージ満タンで L を押すとガードを貫く。','Follow the arrow with A/D or ←/→. Slips cost no stamina. Hold for up to 5s. Release and press again to repeat. Time a perfect slip just before impact. Wait out yellow feints. Punch to counter, hold Space to block or use L at full power to break guard.')],
    ['04　'+tr('機体を育てる','Build your boxer'),tr('G でスキルボードを開き、LP で隣接マスを解放。自動支援は1試合1回。R で敵の癖を読み返して再戦できる。画面上の各ボタンでも操作可能。','G opens the board. Spend LP on adjacent nodes. One automatic support per match. R to review notes or spar. On-screen buttons work too.')]]
    .map(([h,s])=>'<h3>'+h+'</h3>'+note(s)).join('')+primary('close',tr('ゲームに戻る','Resume'))

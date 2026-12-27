@@ -545,3 +545,135 @@ test('Holding a late input preserves the perfect window without refreshing it',(
  assert.equal(b.power,38)
  assert.ok(b.slipHold>4)
 })
+
+import {strikePose,CONTACT} from './strike.js'
+import {createBoxer} from './boxer.js'
+import {createGloves} from './gloves.js'
+
+test('Straight accelerates into contact, carries through and returns to rest',()=>{
+ const b=encounter()
+ for(const cmd of ['j','k']){
+  b.act(cmd)
+  const swing=b.punch
+  const at=t=>strikePose(swing,swing.duration*(1-t))
+  near(at(0).thrust,0)
+  assert.ok(at(.04).pull>0)
+  assert.ok(at(CONTACT*.5).thrust<.25)
+  assert.ok(at(CONTACT).thrust-at(CONTACT*.8).thrust>.29)
+  near(at(CONTACT).thrust,1)
+  assert.ok(at(.42).thrust>1)
+  near(at(1).thrust,0)
+  until(b,()=>!b.punch)
+ }
+})
+
+test('Rapid hits change arcs beyond three punches, but same-hand hits do not extend bonus damage',()=>{
+ const b=encounter()
+ const sequence=[]
+ for(const cmd of ['u','j','i','j','i']){
+  strike(b,cmd)
+  const hit=b.impact
+  sequence.push([hit.variant,hit.tier,hit.stop,b.combo])
+ }
+ assert.deepEqual(sequence,[['straight',1,.08,1],['hook',2,.096,1],['upper',3,.132,2],['drive',3,.112,3],['hook',3,.132,4]])
+ const guarded=encounter()
+ strike(guarded,'u')
+ strike(guarded,'i')
+ assert.equal(guarded.impact.kind,'block')
+ strike(guarded,'j')
+ assert.equal(guarded.impact.variant,'straight')
+ const rested=encounter()
+ strike(rested,'i')
+ until(rested,()=>!rested.comboTime)
+ strike(rested,'j')
+ assert.equal(rested.impact.variant,'straight')
+})
+
+test('Stop is ordered by force. A finishing jab or one point of chip uses the full KO',()=>{
+ const a=encounter(),weights=[]
+ for(const [cmd,stop] of [['j',.042],['u',.08],['i',.1],['l',.2]]){
+  const b=encounter()
+  if(cmd==='l')b.power=100
+  strike(b,cmd)
+  assert.equal(b.freeze,stop)
+  weights.push(b.impact.weight)
+ }
+ const reversal=slip(a)
+ strike(reversal,'k')
+ assert.equal(reversal.freeze,.142)
+ assert.ok(reversal.impact.weight>weights[2])
+ assert.ok(weights.every((v,i)=>!i||v>weights[i-1]))
+ for(const cmd of ['u','j']){
+  const b=encounter()
+  b.hp=1;strike(b,cmd)
+  assert.equal(b.over,'win')
+  assert.equal(b.impact.ko,true)
+  assert.equal(b.freeze,.26)
+  for(let i=0;i<30;i++)b.step(tick)
+  assert.equal(b.anim.down,0)
+  b.act('k')
+  until(b,()=>b.anim.down>.9)
+  assert.ok(b.impact.age>=.72)
+  assert.equal(b.events.filter(x=>x.name==='ko').length,1)
+ }
+})
+
+test('Hitstop freezes both fighters, stamina and combo clocks without repeating the damage',()=>{
+ for(const fps of [30,60,120,144]){
+  const b=encounter()
+  strike(b,'i')
+  const state=()=>[b.time,b.timer,b.lock,b.comboTime,b.power,b.hp,b.regen,b.sp,b.impact.age]
+  const frozen=state()
+  for(let f=1;f<=Math.floor(.1*fps);f++){
+   b.step(1/fps)
+   assert.deepEqual(state(),frozen)
+  }
+  b.step(1/fps)
+  assert.ok(b.timer>frozen[1])
+  assert.equal(b.events.filter(e=>e.name==='hit').length,1)
+ }
+})
+
+test('One follow-up survives any input time from contact to recovery, latest command wins',()=>{
+ for(const delay of [0,.05,.099,.101,.167,.25,.30]){
+  const b=encounter()
+  strike(b,'i')
+  for(let i=0;i<Math.round(delay/tick);i++)b.step(tick)
+  b.act('i')
+  b.act('j')
+  until(b,()=>b.punch?.hand===-1)
+  assert.ok(b.high)
+  until(b,()=>!b.punch)
+  assert.equal(b.clean,2)
+  assert.equal(b.combo,2)
+  assert.equal(b.events.filter(e=>e.name==='punch').length,2)
+ }
+})
+
+test('Projection of the striking pad meets the selected target on phone and desktop',()=>{
+ const gloves=createGloves()
+ for(const aspect of [390/844,16/9,2.1])for(const hand of [-1,1])for(const variant of ['straight','hook','upper','drive']){
+  const swing={duration:.37,hand,high:hand===1,variant}
+  const pose=strikePose(swing,swing.duration*(1-CONTACT))
+  const target={x:.215*hand,y:swing.high?.49:-.16}
+  const tip=gloves.pose(0,{aspect,combat:1,swing,pose,target,press:.8})
+  near(tip.x,.5+target.x*.5)
+  near(tip.y,.5-target.y*.5)
+ }
+})
+
+test('Local recoil distinguishes head, body and block. A jab never throws the torso as far as a heavy drive',()=>{
+ const bot=createBoxer(0)
+ bot.pose(0)
+ const head=bot.target(true,1,false),body=bot.target(false,1,false)
+ assert.ok(head.y>body.y+.4)
+ assert.ok(bot.target(true,1,true).x>bot.target(true,-1,true).x)
+ const delta=(high,weight,kind='hit')=>{
+  bot.pose(0,{impact:{high,hand:1,weight,age:.075,kind,variant:'straight'}})
+  return [head.distanceTo(bot.target(true,1,false)),body.distanceTo(bot.target(false,1,false))]
+ }
+ const jab=delta(true,.28),hard=delta(true,.94)
+ assert.ok(jab[0]>jab[1])
+ assert.ok(hard[0]>2*jab[0] && hard[1]>2*jab[1])
+ assert.ok(delta(false,.78)[1]>delta(false,.12,'block')[1])
+})
