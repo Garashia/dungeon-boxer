@@ -151,7 +151,7 @@ export function createView(canvas){
    if(!e.body.visible) continue
    e.body.rotation.y=Math.atan2(ax-e.x,ay-e.y)
    e.g=tran(e.g,active&&!b.over&&b.state==='idle'?(b.guard?1:-1):0,clock*6)
-   e.bot.pose(t,active?{...anim,guard:e.g,reduce}:{guard:0})
+   e.bot.pose(t,active?{...anim,guard:e.g,reduce}:{guard:0,reduce})
    if(active){
     if(b.aperture){
      e.bot.target(!b.aim,0,false,weakPoint)

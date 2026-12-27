@@ -138,7 +138,7 @@ export function createBoxer(id=0) {
     }
   }
   const kit={paint,mid,shade,trim,eye,glove,id,joint,put,box,ell,cyl,plate,vent,bolt,serial}
-  const {waist,trunk,head,limbs,crest}=viper?buildViper({...kit,mould}):
+  const {waist,trunk,head,limbs,crest,optic}=viper?buildViper({...kit,mould}):
     buildClassic({...kit,hero,tank,swift,ghost,player})
   for (const [node,parts] of buckets) {
     parts.forEach(({pos,norm,rgb,index},i)=>{
@@ -154,6 +154,7 @@ export function createBoxer(id=0) {
     })
   }
   if(crest)head.add(crest)
+  if(optic)head.add(optic)
   buckets.clear()
   const visor=head.children[0].material=finish.clone()
   const armor=trunk.children[0].material=finish.clone()
@@ -269,6 +270,8 @@ export function createBoxer(id=0) {
       +.094*hitch+.118*miss-.143*stagger+pitch*posture,
       -.068-.065*sin(step)*idle+side*(.11*pull-.169*strike-.24*stagger)+twist*snap*(face?.43:.15),
       -.1*sway+poise*(.089+.056*sin(step+.86))+.23*stun-.196*twist*snap+.295*side*stagger)
+    // The scanner moves on its own clock so it cannot give away a feint.
+    if(optic)optic.position.x=reduce?0:.038*idle*(1-wind)*Math.tanh(3*sin(t*2.6))
     if(crest){
       // The counterweighted fan trails the head and folds sideways on a fall.
       crest.rotation.set(.09*sin(step-.93)*poise+.19*pull-.16*strike-.24*snap,
