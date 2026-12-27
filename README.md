@@ -1,0 +1,41 @@
+# DUNGEON BOXER
+
+一人称の3Dボクシングと方眼迷宮を組み合わせた、1人用のブラウザRPGです。全3階、6機種、9戦。日英切り替えはメニューの「言語」から。
+
+**Play** — Open `index.html` in a browser with WebGL 2 enabled. Click the menu in the lower right and choose **Language → EN**. Audio starts on the first interaction. All 3D models, fonts and audio synthesis are bundled. No server, external CDN or user account is required to play.
+
+## 最初の試合
+
+F で交戦。相手が顔を守る間に I で右のボディを入れ、守りが下がったら J で左の顔打ちにつなげます。赤い矢印の先が避ける方向です。「今だ！」で A または D。回避直後はどちらの打点でも反撃できます。
+
+| 操作 | キー | Action |
+| --- | --- | --- |
+| 前後移動・旋回 | W / S ・ A / D | Move and turn |
+| 横移動 | Q / E | Strafe |
+| 戦う・回収・リフト | F / Enter | Interact |
+| 左右の顔打ち | J / K | Left / right to head |
+| 左右の胴打ち | U / I | Left / right to body |
+| 左右へ回避・ガード | A / D ・ Space 長押し | Slip or hold to block |
+| バースト | L | Burst at 100% |
+| マップ・スキル盤・図鑑 | M / G / R | Map, skills, field notes |
+| メニュー・操作説明・消音 | Esc / slash / V | Pause, help, mute |
+
+タッチ操作にも対応しています。アシストと画面揺れの調整はメニューから。進行はブラウザ内に保存されます。ファイル版と公開版の間でセーブは共有されません。保存を制限しているブラウザでは終了時に進行を失う場合があります。
+
+## 設計と検証
+
+- [設計書と調査編](DungeonBoxer-Design.pdf) にマップ、対戦相手、フレーム内の判定順、LP と育成、検証結果、出典とプレイテスト案を収録しています。攻略情報を含みます。
+- [調査メモ](game/RESEARCH.md) に参考作と研究の根拠、仮説を記載しました。
+- Node.js 22 以降で `npm ci`、`npm test`、`npm run balance`、`npm run build` の順で実行します。ビルド結果はルートの `index.html` です。
+- `game/main.js` が探索とUI、`fight.js` が戦闘、`data.js` が階層と機体・スキル情報です。`view.js`、`station.js`、`boxer.js`、`gloves.js` が3D描画、`sound.js` がWeb Audioの音響です。
+- 自動操作の比較は試合を楽しめるかどうかの測定を含みません。ブラウザのソフトウェア描画では動作が遅くなる場合があります。
+
+## GitHub Pages
+
+ビルド済みです。リポジトリの Settings → Pages → Deploy from a branch で main の /(root) を選ぶと、トップページから起動できます。[GitHub 公式手順](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+
+新規公開用の `publish.sh` も収録しています。Git と [GitHub CLI](https://cli.github.com/) を用意し、`gh auth login` で対象の個人アカウントへログインしてから `bash publish.sh --public` を実行すると、同アカウントに **公開** リポジトリ dungeon-boxer を新設して、ゲーム・ソース・設計書を登録し、Pages を有効にします。同名のリポジトリは更新しません。既に公開済みならこの操作は不要です。
+
+## Dependencies
+
+Three.js r180 (MIT), Barlow Condensed, Black Ops One and Rajdhani (SIL Open Font License 1.1). Their notices are in [THIRD_PARTY.txt](THIRD_PARTY.txt) and in the embedded licenses element of the game.
