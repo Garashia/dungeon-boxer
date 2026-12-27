@@ -66,10 +66,10 @@ kbd{font:1.18rem Tech;display:inline-flex;align-items:center;justify-content:cen
 .primary kbd{background:var(--ink);color:var(--gold);width:1.52em;height:1.52em;border-radius:.14em;font-size:1.24rem}
 .primary .ic{width:1.12em;height:1.12em;margin-left:.27rem}
 #tools,#nav{position:absolute;bottom:calc(var(--edge)*.86);display:flex;gap:.52rem;align-items:center}
-#tools{right:var(--edge)}#nav{left:var(--edge);display:grid;grid-template-columns:repeat(3,3.6rem);gap:.31rem}
+#tools{right:var(--edge)}#nav{left:var(--edge);display:grid;grid-template-columns:repeat(3,4.24rem);gap:.5rem}
 .square,.navkey,#fightpad button,.roster button,.node{height:3.15rem;background:#08111edb;border:1px solid #9fb4c877;border-radius:.32rem;position:relative;box-shadow:0 2px 4px #0005}
 .square{width:3.15rem}.square .ic{width:1.66rem;height:1.66rem}
-.navkey{height:2.43rem;display:flex;gap:.33rem;flex-direction:row-reverse}
+.navkey{height:3.15rem;display:flex;gap:.33rem;flex-direction:row-reverse}
 .navkey kbd{font-size:1.08rem;color:#d7e7f4}.navkey .ic{width:1.18rem;height:1.18rem}
 .notice:after{content:"";position:absolute;width:.7rem;height:.7rem;background:var(--gold);border-radius:100%;right:-.25rem;top:-.28rem;box-shadow:0 0 8px #fc4a00}
 @media(hover:hover){.square:hover,.navkey:hover,#fightpad button:hover,.minimap:hover,.row:hover,.node:hover,.roster button:hover{color:var(--gold);border-color:var(--gold);background-color:#19273b}.primary:hover{background:#fff077;filter:brightness(1.08)}}
@@ -174,6 +174,11 @@ kbd{font:1.18rem Tech;display:inline-flex;align-items:center;justify-content:cen
  #fightpad button{min-width:7rem;height:4rem}
  .skillgrid{min-width:220px}
 }
+#fightpad button{touch-action:none;-webkit-touch-callout:none;user-select:none}
+#fightpad .evading{color:#affbff;border-color:#74f4ff;background:#072739f2}
+#fightpad .evading kbd{color:var(--ice)}
+#fightpad .evading:before{content:"";position:absolute;bottom:0;left:0;right:0;height:.26rem;background:#5be6ff;box-shadow:0 0 .38rem #28bbfc;transform-origin:left;transform:scaleX(var(--remaining))}
+#fightpad .evading:after{content:attr(data-remaining);position:absolute;bottom:calc(100% + .26rem);background:#071522f5;color:var(--ice);border:1px solid #73f3ff8f;border-radius:.2rem;padding:.05em .48em;font:1.14rem Tech}
 #fightpad .go,#fightpad .go kbd{background:var(--gold);color:var(--ink)}
 @media (max-aspect-ratio:1/1){
  .objective{top:10.5rem;right:auto;left:var(--edge);padding:.3rem .44rem .3rem 0;background:linear-gradient(90deg,#060e19b3,transparent)}

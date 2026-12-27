@@ -58,7 +58,7 @@ export const skills=[
  [1,0,2,'shield','堅守','Brace','ガードの消費スタミナを半減。','Halve guard stamina cost.'],
  [2,0,4,'heart','増設','Plating','最大 HP +30。','Maximum HP +30.'],
  [1,1,3,'plus','自己修復','Repair','勝利時の HP 回復量 +25。','Recover 25 extra HP on a win.'],
- [0,1,2,'slip','残像','Afterimage','回避の有効時間 +0.12 秒。','Slip window lasts 0.12 s longer.'],
+ [0,1,2,'slip','残像','Afterimage','短押し回避 +0.12 秒。','Tap slip lasts 0.12 s longer.'],
  [0,2,4,'target','反攻','Reversal','反撃倍率に +0.4。','Add 0.4 to the counter multiplier.'],
  [-1,1,3,'star','蓄電','Charge','有効打でバーストゲージ +5。','Gain 5 extra burst per clean hit.']
 ]

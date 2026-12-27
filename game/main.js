@@ -1,6 +1,6 @@
 import {createView} from './view.js'
 import {Sound} from './sound.js'
-import {Fight} from './fight.js'
+import {Fight,SLIP_LIMIT} from './fight.js'
 import {pad,floors,dirs,foes,skills,createSave,maxhp,level,posKey,cells,remaining,enemyLevel,canUnlock,adjacent} from './data.js'
 import {icon,logo} from './icons.js'
 
@@ -95,7 +95,7 @@ function topMenu(){
 }
 function nav(){
  const act=(a,i,c,txt)=>btn(a,icon(i,c)+tag(a.toUpperCase()),'navkey',txt)
- return '<nav id="nav">'+act('q','left','',tr('左に平行移動','Strafe left'))+act('w','up','',tr('前進','Forward'))+act('e','left','flip',tr('右に平行移動','Strafe right'))+act('a','rotate','',tr('左旋回','Turn left'))+act('s','up','reverse',tr('後退','Back'))+act('d','rotate','flip',tr('右旋回','Turn right'))+'</nav>'
+ return '<nav id="nav">'+act('a','rotate','',tr('左旋回','Turn left'))+act('w','up','',tr('前進','Forward'))+act('d','rotate','flip',tr('右旋回','Turn right'))+'</nav>'
 }
 function controls(){
  const keyBtn=(key,label,cls='')=>btn(key,tag(key.toUpperCase())+label,cls)
@@ -136,10 +136,23 @@ function hud(){
  }else if(state==='open'){s=b.chain?tr('追撃に注意','DOUBLE!'):tr('反撃！','COUNTER!');c=b.chain?'feint':'opening'}
  else{s=guard?tr('胴を狙え　U / I','BODY　U / I'):tr('顔を狙え　J / K','HEAD　J / K');c='idle'}
  setText('cue',s);$('cue').className=c;
- $('fightpad').querySelectorAll('.slips button:not(.guard)').forEach(el=>el.classList.toggle('go',c==='warn now'&&el.dataset.act===(side===1?'a':'d')));setText('combo',combo>=2?'<b>'+combo+'</b> HIT':'')
+ $('fightpad').querySelectorAll('.slips button:not(.guard)').forEach(el=>{
+  const pressed=b.slipHold>0&&el.dataset.act===(b.dir<0?'a':'d')
+  el.classList.toggle('go',!pressed&&c==='warn now'&&el.dataset.act===(side===1?'a':'d'))
+  el.classList.toggle('evading',pressed)
+  if(pressed){
+   el.style.setProperty('--remaining',b.slipHold/SLIP_LIMIT)
+   el.dataset.remaining=(Math.ceil(b.slipHold*10)/10).toFixed(1)+'s'
+  }else if(el.dataset.remaining){
+   delete el.dataset.remaining
+   el.style.removeProperty('--remaining')
+  }
+ })
+ setText('combo',combo>=2?'<b>'+combo+'</b> HIT':'')
  setText('power',power===100?'READY':power+'%');$('power').parentNode.classList.toggle('ready',power===100)
 }
 function event(type,n){
+ if(type==='slipEnd'){hint('もう一度押すと回避','Release and press again to slip');return}
  if(['hit','hurt','counter','burst'].includes(type))view.impact(type)
  if(!['slipped','protocol','empty','tired'].includes(type))audio.play(type)
  if(type==='protocol'){audio.play('loot');toast(icon('bolt')+protocol()[p.protocol]);return}
@@ -163,8 +176,8 @@ function event(type,n){
 }
 function dialog(name){
  panel=name
- if(b)b.hold=false
- held=''
+ if(b){b.hold=false;b.releaseSlip()}
+ pointerGuard=null;held=''
  if(!name){$('modal').innerHTML='';return}
  let title='',txt='',eyebrow='',close=true
  const row=(action,ic,s,end='')=>btn(action,icon(ic)+s+'<span>'+end+'</span>','row')
@@ -183,9 +196,9 @@ function dialog(name){
  }else if(name==='help'){
   title=tr('操作とルール','How to play');eyebrow='FIELD MANUAL'
   txt=[
-   ['01　'+tr('迷宮を進む','Explore'),tr('W / S で前後移動、A / D で旋回、Q / E で横移動。F で正面の敵と戦うか、装置を使う。M で地図を開く。全機を倒してリフトへ進もう。','W/S forward or back, A/D turn, Q/E strafe. F to fight or use a device. M opens the map. Defeat every unit, then take the lift.')],
+   ['01　'+tr('迷宮を進む','Explore'),tr('W または ↑ で前進。A / D または ← / → で旋回。戻るときは同じ方向に2回旋回して前進。F で正面の敵と戦うか、装置を使う。M で地図を開く。全機を倒してリフトへ進もう。','W or ↑ to move forward. A/D or ←/→ to turn. Turn twice to go back. F to fight or use a device. M opens the map. Defeat every unit, then take the lift.')],
    ['02　'+tr('ガードの隙を突く','Punch through'),tr('顔には J / K、胴には U / I。構えが変わったら上下を打ち分ける。左右を交互に当てると威力が上がる。黄色い ST が減ったら手を休める。','J/K to the head, U/I to the body. Switch targets when the guard shifts. Alternate hands to build combos. Rest to refill yellow stamina.')],
-   ['03　'+tr('かわして反撃','Slip and counter'),tr('赤い矢印は避ける方向。「今だ！」で A か D。黄色はフェイントなので待つ。難しければ Space を押し続けてガード。隙ができたら反撃。L はゲージ満タンでガードを貫く。','Follow the red arrow with A/D on NOW. Wait out yellow feints. Hold Space to block instead. Strike during the opening. L at full power breaks through guard.')],
+   ['03　'+tr('かわして反撃','Slip and counter'),tr('矢印の方向に A / D または ← / → で回避。スタミナ消費なし。長押しで最長5秒。続けるには離して再入力。直前に押すとジャスト回避。黄色のフェイントに注意。回避中もパンチで反撃できる。Space 長押しでガード、ゲージ満タンで L を押すとガードを貫く。','Follow the arrow with A/D or ←/→. Slips cost no stamina. Hold for up to 5s. Release and press again to repeat. Time a perfect slip just before impact. Wait out yellow feints. Punch to counter, hold Space to block or use L at full power to break guard.')],
    ['04　'+tr('機体を育てる','Build your boxer'),tr('G でスキルボードを開き、LP で隣接マスを解放。自動支援は1試合1回。R で敵の癖を読み返して再戦できる。画面上の各ボタンでも操作可能。','G opens the board. Spend LP on adjacent nodes. One automatic support per match. R to review notes or spar. On-screen buttons work too.')]]
    .map(([h,s])=>'<h3>'+h+'</h3>'+note(s)).join('')+primary('close',tr('ゲームに戻る','Resume'))
  }else if(name==='m'){
@@ -231,12 +244,11 @@ function move(act){
  let turn=act==='a'?-1:act==='d'?1:0
  if(turn){p.d=(p.d+turn+4)%4;audio.play('turn')}
  else{
-  const [dx,dy]=dirs[(p.d+({w:0,s:2,q:3,e:1}[act]))%4]
+  const [dx,dy]=dirs[p.d]
   let x=p.x+dx,y=p.y+dy,v=read(x,y)
   if(v==='#'){audio.play('wall');return}
   if(/[0-5C+>]/.test(v)&&!p.done[key(x,y)]){
-   if(act==='w')use()
-   else hint('正面を向いて操作','Face the target first')
+   use()
    return
   }
   p.x=x;p.y=y;audio.play('walk')
@@ -287,7 +299,7 @@ function result(){
  b=null;panel=over;observe();show()
  if(over==='win')audio.play(win.level?'level':'win')
 }
-function action(a){
+function action(a,source){
  if(!a||b?.over)return
  if(a==='mute'){opt.mute=!opt.mute;audio.setMute(opt.mute);audio.unlock();if(!b)save();show();return}
  if(a==='close'||a==='menu'){
@@ -306,7 +318,7 @@ function action(a){
   let s=a==='lang'?'en':a
   opt[s]=!opt[s];if(!b)save();show();return
  }
- if(b){if(!panel){if(a==='space')b.hold=true;else b.act(a)}return}
+ if(b){if(!panel){if(a==='space')b.hold=true;else b.act(a,source)}return}
  if(['m','g','r'].includes(a)){
   if(a==='r'&&!p.log[record])record=Number(Object.keys(p.log)[0]||0)
   dialog(panel===a?'':a);audio.play('select');return
@@ -325,38 +337,48 @@ function action(a){
   audio.play('select');return
  }
  if(busy>0)return
- if('wasdqe'.split('').includes(a))move(a)
+ if(a==='w'||a==='a'||a==='d')move(a)
  if(a==='f')use()
 }
-function press(a){audio.unlock();action(a)}
+function press(a,source){audio.unlock();action(a,source)}
 let pointerGuard
 document.addEventListener('pointerdown',e=>{
  const el=e.target.closest('button')
  if(!el||e.button!==0)return
  const a=el.dataset.act
- if(a==='space')pointerGuard=e.pointerId
- if(!panel&&b&&!['mute','menu'].includes(a)){e.preventDefault();press(a)}
+ if(!panel&&b&&!['mute','menu'].includes(a)){
+  e.preventDefault()
+  if(a==='space')pointerGuard=e.pointerId
+  if(el.hasPointerCapture(e.pointerId)===false&&e.isTrusted)el.setPointerCapture(e.pointerId)
+  press(a,e.pointerId)
+ }
 })
 document.addEventListener('click',e=>{
  const el=e.target.closest('button')
  if(!el||(!panel&&b&&!['mute','menu'].includes(el.dataset.act)&&e.detail))return
  press(el.dataset.act)
 })
-function liftFinger(e){if(b&&pointerGuard===e.pointerId){b.hold=false;pointerGuard=null}}
+function liftFinger(e){
+ b?.releaseSlip(e.pointerId)
+ if(b&&pointerGuard===e.pointerId){b.hold=false;pointerGuard=null}
+}
+document.addEventListener('lostpointercapture',liftFinger)
+document.addEventListener('contextmenu',e=>{if(e.target.closest('#fightpad'))e.preventDefault()})
 document.addEventListener('pointerup',liftFinger);document.addEventListener('pointercancel',liftFinger)
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.altKey||e.metaKey||!view)return
  if(panel&&e.target.closest?.('#modal button')&&['Enter','Space'].includes(e.code))return
- const a=({ArrowUp:'w',ArrowLeft:'a',ArrowDown:'s',ArrowRight:'d',Space:'space',KeyV:'mute',Escape:'menu',Enter:'f',Slash:'help'})[e.code]||e.code.replace('Key','').toLowerCase()
- if(!['space','menu','mute','help',...'wasdqefjkuilgmr'].includes(a))return
+ const a=({ArrowUp:'w',ArrowLeft:'a',ArrowRight:'d',Space:'space',KeyV:'mute',Escape:'menu',Enter:'f',Slash:'help'})[e.code]||e.code.replace('Key','').toLowerCase()
+ if(!['space','menu','mute','help',...'wadfjkuilgmr'].includes(a))return
  e.preventDefault();if(e.repeat)return
  if(panel&&a==='f'&&['win','loss','menu','clear'].includes(panel)){press(panel==='loss'?'retry':'close');return}
- if(!panel&&!b&&'wsqe'.split('').includes(a)){held=a;heldDelay=.2}
- press(a)
+ if(!panel&&!b&&a==='w'){held=a;heldDelay=.2}
+ press(a,e.code)
 })
 document.addEventListener('keyup',e=>{
+ b?.releaseSlip(e.code)
  if(e.code==='Space'&&b)b.hold=false
- const key=({ArrowUp:'w',ArrowDown:'s'})[e.code]||e.code.replace('Key','').toLowerCase()
+ const key=({ArrowUp:'w'})[e.code]||e.code.replace('Key','').toLowerCase()
  if(key===held)held=''
 })
 function pause(){held='';if(b&&!b.over&&!panel)dialog('menu')}

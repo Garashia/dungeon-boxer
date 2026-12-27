@@ -81,7 +81,7 @@ export function createView(canvas){
   const close=ease(combat),wide=sat((1-aspect)*1.67),dis=close*(2.56-wide*.68)
   const [dx,dy]=dirs[d]
   const anim=b?.anim||{}
-  const target=b?.slip>0?b.dir:0
+  const target=b?.dodging?b.dir:0
   slip=tran(slip,target,dt*9)
   guard=tran(guard,+(b?.blocking||false),dt*11)
   shake=max(0,shake-dt*6.5);kick=max(0,kick-dt*5);flash=max(0,flash-dt*7)

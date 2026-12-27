@@ -1,6 +1,7 @@
 import {foes,level,maxhp} from './data.js'
 const {round,min,max,sin,PI}=Math
 const clip=v=>min(1,max(0,v))
+export const SLIP_LIMIT=5
 export class Fight{
  constructor(p,id,key,emit,assist=false){
   const foe=foes[id]
@@ -17,6 +18,8 @@ export class Fight{
   this.over=''
   this.freeze=0
   this.hold=false
+  this.slipInput=null
+  this.slipHold=0
   this.blocking=false
   this.timer=this.turn=this.slip=this.slipCD=this.dir=this.lock=this.regen=this.stagger=0
   this.hit=this.left=this.right=this.burst=this.dizzy=this.power=this.combo=this.comboTime=0
@@ -31,25 +34,47 @@ export class Fight{
  }
  has(i){return this.p.skills.includes(i)}
  change(state,time){this.state=state;this.time=time;this.full=time}
+ // Keep the short tap timer independent of the hold. A long press can
+ // extend evasion but cannot grant repeated perfect slips or delay a counter.
+ get dodging(){return this.slip>0||this.slipHold>0}
+ releaseSlip(source){
+  if(source!==undefined&&this.slipInput?.source!==source)return
+  this.slipInput=null
+  this.slipHold=0
+ }
+ startSlip(cmd){
+  if(this.state==='intro'||this.slipCD>0||this.stagger>0||this.punch&&!this.punch.done)return
+  this.dir=cmd==='a'?-1:1
+  this.slip=this.has(10)?.56:.44
+  if(this.slipInput){
+   this.slipInput.waiting=false
+   this.slipHold=SLIP_LIMIT
+  }
+  this.blocking=false
+  this.slipCD=.57;this.emit('dodge')
+ }
  // One pending input, with a short expiry, helps clean alternating punches.
- act(cmd){
-  if(this.over||this.state==='intro')return
+ act(cmd,source){
+  if(this.over)return
   if(cmd==='a'||cmd==='d'){
-   if(this.slipCD>0||this.stagger>0||this.sp<8||this.punch&&!this.punch.done)return
-   this.dir=cmd==='a'?-1:1
-   this.slip=this.has(10)?.56:.44
-   this.slipCD=.57;this.spend(8);this.emit('dodge')
+   if(this.slipInput&&this.slipInput.source===source)return
+   if(source!==undefined){
+    this.releaseSlip()
+    this.slipInput={source,cmd,waiting:true}
+   }else if(this.slipInput)return
+   this.startSlip(cmd)
    return
   }
+  if(this.state==='intro'||!['j','k','u','i','l'].includes(cmd))return
   if(this.lock>0||this.stagger>0||this.slip>.12){
    this.buffer={cmd,until:this.timer+.15};return
   }
-  if(!['j','k','u','i','l'].includes(cmd))return
   const force=cmd==='l',hand='ju'.includes(cmd)?-1:1
   if(force&&this.power<100){this.emit('empty');return}
   const cost=force?0:(hand===1?19:12)-(this.has(5)?3:0)
   if(this.sp<cost){this.emit('tired');return}
   if(force)this.power=0
+  this.releaseSlip()
   this.spend(cost);this.blocking=false
   this.high=!'ui'.includes(cmd)
   this.lock=force?.64:hand===1?.37:.275
@@ -104,7 +129,7 @@ export class Fight{
   const dmg=round((12+this.id*2+(heavy?5:0)+this.p.cycle*3)*(this.assist?.65:1))
   let cost=heavy?32:19
   if(this.has(7))cost/=2
-  if(this.slip>0&&this.dir===-this.side){
+  if(this.dodging&&this.dir===-this.side){
    const perfect=this.slip>(this.has(10)?.56:.44)-.17
    this.perfect+=+perfect;this.avoids++
    this.power=min(100,this.power+(perfect?38:22));this.report=perfect?1.15:.82
@@ -120,14 +145,19 @@ export class Fight{
    if(!this.p.hp)this.finish('loss')
   }
  }
- finish(result){this.over=result;this.change(result,1.32);this.slip=0;this.blocking=false;this.emit(result==='win'?'ko':'loss')}
+ finish(result){this.over=result;this.change(result,1.32);this.slip=0;this.releaseSlip();this.blocking=false;this.emit(result==='win'?'ko':'loss')}
  step(dt){
   if(this.freeze>0){this.freeze-=dt;return}
   this.time-=dt
   for(let key of ['slip','slipCD','stagger','lock','regen','comboTime','dizzy'])this[key]=max(0,this[key]-dt)
   if(this.state!=='intro'&&!this.over)this.timer+=dt
   if(this.comboTime===0)this.combo=0
-  this.blocking=!this.over&&this.hold&&this.slip<=0&&this.lock<=0&&this.stagger<=0
+  if(this.slipHold>0){
+   this.slipHold=max(0,this.slipHold-dt)
+   if(this.slipHold<1e-8){this.slipHold=0;this.emit('slipEnd')}
+  }
+  if(this.slipInput?.waiting)this.startSlip(this.slipInput.cmd)
+  this.blocking=!this.over&&this.hold&&!this.dodging&&this.lock<=0&&this.stagger<=0
   if(!this.regen)this.sp=min(100,this.sp+dt*(this.blocking?8:32)*(this.has(4)?1.45:1))
   this.hit=max(0,this.hit-dt*5)
   if(this.punch){

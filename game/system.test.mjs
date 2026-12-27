@@ -116,8 +116,6 @@ test('Low stamina prevents attacks and cannot fully absorb an incoming blow',()=
   b.regen=2
   b.act('k')
   assert.equal(b.events.at(-1).name,'tired')
-  b.act('d')
-  assert.equal(b.slip,0)
   heldGuard(b)
   assert.ok(b.received>0)
   assert.equal(b.state,'idle')
@@ -419,4 +417,131 @@ test('All six opponents can be defeated by reading tells and countering at 30, 6
       assert.ok(p.hp>0,context)
     }
   }
+})
+
+test('Taps and holds evade at zero stamina and never spend stamina or delay regeneration',()=>{
+ for(const source of [undefined,'ArrowRight',47]){
+  const b=firstAttack(encounter())
+  until(b,()=>b.time<.15)
+  b.sp=0
+  b.regen=.5
+  b.act('d',source)
+  assert.equal(b.dodging,true)
+  assert.equal(b.sp,0)
+  assert.equal(b.regen,.5)
+  resolve(b)
+  assert.equal(b.avoids,1)
+  assert.equal(b.received,0)
+  assert.equal(b.sp,0)
+  until(b,()=>b.sp>0&&!b.slipCD)
+  b.releaseSlip()
+  const before=b.sp
+  b.act('a',source)
+  assert.equal(b.dodging,true)
+  assert.equal(b.sp,before)
+  b.step(tick)
+  near(b.sp,before+tick*32)
+ }
+})
+
+test('A held slip covers five continuous seconds at different tick rates for zero stamina',()=>{
+ for(const fps of [30,60,120,144]){
+  const b=encounter(2)
+  b.act('a','KeyA')
+  assert.equal(b.sp,100)
+  for(let n=0;n<5*fps;n++){
+   assert.equal(b.dodging,true)
+   b.step(1/fps)
+  }
+  assert.equal(b.avoids,1)
+  assert.equal(b.perfect,0)
+  assert.equal(b.received,0)
+  assert.equal(b.dodging,false)
+  assert.equal(b.events.filter(e=>e.name==='dodge').length,1)
+  b.act('a','KeyA')
+  assert.equal(b.dodging,false,'holding beyond timeout must not renew')
+  b.releaseSlip('KeyA')
+  b.act('a','KeyA')
+  assert.equal(b.dodging,true)
+  assert.equal(b.events.filter(e=>e.name==='dodge').length,2)
+ }
+})
+
+test('Releasing a held dodge returns to center. Taps keep their original timing with Afterimage',()=>{
+ for(const unlocked of [[],[10]]){
+  const b=encounter(0,{unlocked})
+  b.act('d',17)
+  b.releaseSlip(17)
+  near(b.slip,unlocked.length?.56:.44)
+  assert.equal(b.slipHold,0)
+  until(b,()=>b.timer>.7)
+  assert.equal(b.dodging,false)
+  b.act('d',18)
+  until(b,()=>b.timer>1.5)
+  b.releaseSlip(17)
+  assert.equal(b.dodging,true)
+  b.releaseSlip(18)
+  assert.equal(b.dodging,false)
+ }
+})
+
+test('Holding the wrong direction cannot evade. A fresh opposite input switches sides',()=>{
+ const wrong=encounter()
+ wrong.act('a','ArrowLeft')
+ resolve(wrong)
+ assert.ok(wrong.received>0)
+ assert.equal(wrong.avoids,0)
+ const b=encounter()
+ b.act('a',101)
+ until(b,()=>b.timer>.9)
+ b.act('d',102)
+ b.releaseSlip(101)
+ resolve(b)
+ assert.equal(b.received,0)
+ assert.equal(b.avoids,1)
+ assert.equal(b.perfect,0)
+ assert.equal(b.dir,1)
+})
+
+test('Punching from an extended slip releases the dodge and lands a counter',()=>{
+ const b=encounter()
+ b.act('d','ArrowRight')
+ resolve(b)
+ assert.equal(b.state,'open')
+ assert.ok(b.slipHold>2)
+ b.act('k')
+ assert.equal(b.dodging,false)
+ until(b,()=>b.punch?.done)
+ assert.equal(b.counters,1)
+ assert.equal(b.slipInput,null)
+})
+
+test('A held slip can start on the bell or after recovery, but a canceled input cannot start later',()=>{
+ const b=new Fight(createSave(),0,'trial',()=>{})
+ b.act('d','KeyD')
+ until(b,()=>b.dodging)
+ assert.equal(b.sp,100)
+ b.releaseSlip('KeyD')
+ b.act('a','KeyA')
+ assert.ok(b.slipInput.waiting)
+ b.releaseSlip('KeyA')
+ until(b,()=>b.timer>.8)
+ assert.equal(b.dodging,false)
+ b.act('j')
+ b.act('d',44)
+ assert.ok(b.slipInput.waiting)
+ until(b,()=>b.dodging)
+ assert.equal(b.slipInput.waiting,false)
+ b.releaseSlip()
+ assert.equal(b.slipInput,null)
+})
+
+test('Holding a late input preserves the perfect window without refreshing it',()=>{
+ const b=firstAttack(encounter())
+ until(b,()=>b.time<.05)
+ b.act('d',123)
+ resolve(b)
+ assert.equal(b.perfect,1)
+ assert.equal(b.power,38)
+ assert.ok(b.slipHold>4)
 })

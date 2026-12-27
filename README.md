@@ -6,18 +6,27 @@
 
 **Play** — Open `index.html` in a modern browser. Three.js runs via WebGL 2, with automatic CPU rendering if unavailable. Click the menu in the lower right and choose **Language → EN**. Audio starts on the first interaction. All 3D models, fonts and audio synthesis are bundled. No server, external CDN or user account is required to play.
 
-## 最初の試合
+## 探索と最初の試合
 
-F で交戦。相手が顔を守る間に I で右のボディを入れ、守りが下がったら J で左の顔打ちにつなげます。赤い矢印の先が避ける方向です。「今だ！」で A または D。回避直後はどちらの打点でも反撃できます。
+W または ↑ で正面へ進みます。A / D または ← / → で90度ずつ旋回します。来た道に戻るには同じ方向に2回旋回してから前進してください。
+
+F で交戦。相手が顔を守る間に I で右のボディを入れ、守りが下がったら J で左の顔打ちにつなげます。
+
+戦闘では矢印の方向に合わせて、A / D、← / → または画面上の回避ボタンを押します。**回避はスタミナ（ST）が0でも使えます。** 短押しでも長押しでもSTを消費せず、自然回復も遅れません。
+
+押し続けると同じ方向への回避が最長5秒続きます。5秒を過ぎたら一度離して押し直します。長押し中でもパンチを出せば回避を解いて反撃できます。
+
+短押しでも0.44秒間は回避できます。「残像」を取ると短押しは0.56秒に延びます。回避開始から0.17秒以内に正しい方向で敵の拳をかわすとジャスト回避になります。
 
 | 操作 | キー | Action |
 | --- | --- | --- |
-| 前後移動・旋回 | W / S ・ A / D | Move and turn |
-| 横移動 | Q / E | Strafe |
+| 前進 | W / ↑ | Move forward |
+| 左右へ90度旋回 | A / D または ← / → | Turn left or right. Turn twice to go back. |
 | 戦う・回収・リフト | F / Enter | Interact |
 | 左右の顔打ち | J / K | Left / right to head |
 | 左右の胴打ち | U / I | Left / right to body |
-| 左右へ回避・ガード | A / D ・ Space 長押し | Slip or hold to block |
+| 左右へ回避 | A / D または ← / → | Tap to slip or hold for up to 5 seconds. Works at zero stamina and never delays recovery. Release and press again to repeat. |
+| ガード | Space 長押し | Hold to block |
 | バースト | L | Burst at 100% |
 | マップ・スキル盤・図鑑 | M / G / R | Map, skills, field notes |
 | メニュー・操作説明・消音 | Esc / slash / V | Pause, help, mute |
