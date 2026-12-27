@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {createRingside} from './ringside.js'
 import {makeFX} from './impact.js'
 import {strikePose,CONTACT} from './strike.js'
 import {software} from './software.js'
@@ -16,7 +17,8 @@ export function createView(canvas){
  const scene=new T.Scene(),front=new T.Scene(),cam=new T.PerspectiveCamera(61,1,.04,34),fistCam=new T.PerspectiveCamera(60,1,.01,8)
  const fx=makeFX(canvas,scene)
  const origin=new T.Vector3(),aim=new T.Vector3(),point=new T.Vector3(),deck=new T.Vector3()
- let previousImpact
+ let previousImpact,ring,duck=0
+ const weakPoint=new T.Vector3()
  const gloves=createGloves();front.add(gloves.root)
  function lights(s){
   let sky=new T.HemisphereLight(0xd6edff,0x8aa3ff,1.56);s.add(sky)
@@ -79,6 +81,15 @@ export function createView(canvas){
   const clock=paused?0:dt
   const time=hit?hit.age+hit.stop-max(0,b.freeze):0
   t+=clock
+  if(b&&!reduce){
+   if(!ring)ring=createRingside(renderer,fx,lights,groundShadow)
+   ring.prepare(b.id)
+  }
+  if(b?.ringside&&!reduce){
+   ring.draw(b,q,aspect,t,p.floor)
+   previousImpact=null
+   return
+  }
   if(x!==p.x||y!==p.y||d!==p.d){
    sx=x;sy=y;sd=d;x=p.x;y=p.y;d=p.d;move=sd===d?1:0
    if(sd-d>2)sd-=4;if(sd-d< -2)sd+=4
@@ -93,6 +104,7 @@ export function createView(canvas){
   const anim=b?.anim||{}
   const target=b?.dodging?b.dir:0
   slip=tran(slip,target,clock*9)
+  duck=tran(duck,b?.duck>0?1:0,clock*9)
   guard=tran(guard,+(b?.blocking||false),clock*11)
   shake=max(0,shake-dt*6.5);kick=max(0,kick-dt*5)
   // The view moves with the shoulder, then kicks briefly in the opposite direction.
@@ -106,9 +118,9 @@ export function createView(canvas){
   const kickX=side*wave*sin(142*time)*.016
   const kickY=wave*cos(159*time)*.021+vibe*floorKick*.048*sin((age-.72)*112)
   cam.position.set(ax*step+dx*dis-dy*(slip*.36+kickX)+amp*sin(t*90)*.045,
-   1.66+.07*close+kickY+vibe*((gl?.01:0)*sin(t*1.9)+walk*.036-abs(slip)*.073+amp*.069*cos(t*120)),
+   1.66+.07*close+kickY-duck*(reduce?.16:.63)+vibe*((gl?.01:0)*sin(t*1.9)+walk*.036-abs(slip)*.073+amp*.069*cos(t*120)),
    ay*step+dy*dis+dx*(slip*.36+kickX)+amp*cos(t*82)*.064)
-  cam.rotation.set(-.068-.045*close+amp*.031*cos(t*73),yaw+slip*.077,-slip*.08*vibe+push*(swing?.hand||0)*.024+side*wave*.021+amp*sin(t*45)*.035,'YXZ')
+  cam.rotation.set(-.068-.045*close+duck*(reduce?.036:.172)+amp*.031*cos(t*73),yaw+slip*.077,-slip*.08*vibe+push*(swing?.hand||0)*.024+side*wave*.021+amp*sin(t*45)*.035,'YXZ')
   cam.fov=61+wide*10+kick*3*vibe-push*2.3-bump*(hit?.ko?4.6:2.1)+floorKick*vibe*2;cam.updateProjectionMatrix();cam.updateMatrixWorld();turnLight(yaw)
   embers.position.copy(cam.position);embers.position.y=sin(t*.4)*.41;embers.rotation.y=t*.018
   station.update(p,t)
@@ -120,6 +132,10 @@ export function createView(canvas){
    e.g=tran(e.g,active&&!b.over&&b.state==='idle'?(b.guard?1:-1):0,clock*6)
    e.bot.pose(t,active?{...anim,guard:e.g,reduce}:{guard:0})
    if(active){
+    if(b.aperture){
+     e.bot.target(!b.aim,0,false,weakPoint)
+     e.body.localToWorld(weakPoint).project(cam)
+    }
     if(hit&&hit!==previousImpact){
      e.bot.target(hit.high,hit.hand,hit.kind==='block',origin)
      e.body.localToWorld(origin)
@@ -142,8 +158,8 @@ export function createView(canvas){
   sparkLight.color.set(hit?.kind==='block'?0x36cfff:hit?.variant==='upper'?0x6affff:0xff9a27)
   sparkLight.intensity=vibe*weight*max(0,1-time/.19)*3.7
   const tip=gloves.pose(reduce?0:t,{aspect,combat:close,swing,pose:q,target:aim,
-   guard,walk:walk*vibe,dodge:slip,hit:kick,press:swing?.done?bump:0})
-  fx.draw(cam,origin,point,hit,time,swing,q,tip,reduce,deck)
+   guard,duck,walk:walk*vibe,dodge:slip,hit:kick,press:swing?.done?bump:0})
+  fx.draw(cam,origin,point,hit,time,swing,q,tip,reduce,deck,b?.aperture?weakPoint:null)
   renderer.clear();renderer.render(scene,cam);renderer.clearDepth();renderer.render(front,fistCam)
  }
  function tran(a,b,v){return a<b?min(a+v,b):max(a-v,b)}

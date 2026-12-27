@@ -40,13 +40,15 @@ export const dirs=[[0,-1],[1,0],[0,1],[-1,0]]
 // Each attack denotes arm on screen (L or R), target (H/L), timing and damage.
 // A trailing * telegraphs a change of side. The next punch comes faster with '+'.
 export const foes=[
- {name:['ジャンク・ナックル','Junk Knuckle'],code:'JUNK KNUCKLE',hp:154,guard:1,color:'#ffad15',pattern:['LH','RH','LH','RL'],tip:['左の肩が上がったら右へ。顔を守っている間はボディを打て。','Slip right when its left shoulder rises. Work the body under a high guard.']},
- {name:['ネオン・マンティス','Neon Mantis'],code:'NEON MANTIS',hp:190,guard:0,color:'#fc509f',pattern:['RH','LH+','RL','LH'],tip:['右、左の速い二連打。初撃をガードし、次をかわしてから反撃。','A fast right-left pair. Block the first, slip the second and counter.']},
- {name:['フロスト・ウォール','Frost Wall'],code:'FROST WALL',hp:235,guard:1,color:'#ccf5ff',pattern:['RL','LL','RH','RL'],tip:['重いボディでガードを崩す。遅い踏み込みに合わせて回避。','Its body blows drain guard. Time your slip to the late lunge.']},
- {name:['ヴェイル・ゴースト','Veil Ghost'],code:'VEIL GHOST',hp:218,guard:0,color:'#1bffcc',pattern:['LH*','RH','RL*','LH+'],tip:['フェイント中は黄色。赤い矢印で確定するまで左右を決めない。','Yellow signals a feint. Wait for the red arrow before you slip.']},
- {name:['レッド・オックス','Red Ox'],code:'RED OX',hp:285,guard:1,color:'#ff4141',pattern:['LL','RH+','LH','RL*'],tip:['重い左の直後に速い右。最初の回避でゲージを貯め、二撃目の後に放て。','A fast right follows a heavy left. Bank power on the first slip and spend it after the second.']},
- {name:['クラウン・ゼロ','Crown Zero'],code:'CROWN ZERO',hp:390,guard:1,color:'#ffe269',pattern:['RH*','LL','RH+','LH*','RL','LH+'],tip:['半壊すると連撃の順が変わる。フェイントの後の確定表示を見て動け。','Below half HP its attack order changes. Read the final direction after the feint.']}
+ {name:['ジャンク・ナックル','Junk Knuckle'],code:'JUNK KNUCKLE',hp:154,guard:1,color:'#ffad15',pattern:['LH','RH','LH','RL'],tip:['左肩が上がったら右へ。踏み込みに合わせて胴の青い輪を打てば、出がかりを潰せる。','Slip right when its left shoulder rises. Hit the blue body ring as it steps in to intercept.']},
+ {name:['ネオン・マンティス','Neon Mantis'],code:'NEON MANTIS',hp:190,guard:0,color:'#fc509f',pattern:['RH','LH+','RL','LH'],tip:['左右のフックは2発目をくぐり、顔に返す。胴へ踏み込む時は顔を狙え。','Block the first hook, duck the second and hit high. Intercept its body rush with a head shot.']},
+ {name:['フロスト・ウォール','Frost Wall'],code:'FROST WALL',hp:235,guard:1,color:'#ccf5ff',pattern:['RL','LL','RH','RL'],tip:['重いボディは潜れない。横にかわすか、沈み込んだ顔を先に打て。','Don’t duck body shots. Slip sideways or hit its lowered head on the way in.']},
+ {name:['ヴェイル・ゴースト','Veil Ghost'],code:'VEIL GHOST',hp:218,guard:0,color:'#1bffcc',pattern:['LH*','RH','RL*','LH+'],tip:['肩が一度沈んだら逆の拳を見ろ。画面右からの顔打ちに胴で割り込める。','If a shoulder dips, watch the other hand. Intercept the right-side high punch with a body shot.']},
+ {name:['レッド・オックス','Red Ox'],code:'RED OX',hp:285,guard:1,color:'#ff4141',pattern:['LL','RH+','LH','RL*'],tip:['重い左の直後に速い右。左の踏み込みに顔打ちを合わせれば連撃を遅らせられる。','A quick right follows the heavy left. Stop the left with a head shot to delay the combo.']},
+ {name:['クラウン・ゼロ','Crown Zero'],code:'CROWN ZERO',hp:390,guard:1,color:'#ffe269',pattern:['RH*','LL','RH+','LH*','RL','LH+'],tip:['半壊すると順番が変わる。右肩が引き直す瞬間と、低い左の踏み込みを見逃すな。','Its rhythm changes below half HP. Watch the right shoulder reset and the low left lunge.']}
 ]
+// Stable indices keep existing saves and refunds intact.
+export const SCOUT=13
 export const skills=[
  [0,0,0,'core','起動核','Core','左右の打撃と回避を使用可能。','Punch and slip in either direction.'],
  [-1,0,2,'fist','強打','Impact','右の打撃に基礎威力 +3。','Base power +3 for right punches.'],
@@ -60,7 +62,8 @@ export const skills=[
  [1,1,3,'plus','自己修復','Repair','勝利時の HP 回復量 +25。','Recover 25 extra HP on a win.'],
  [0,1,2,'slip','残像','Afterimage','短押し回避 +0.12 秒。','Tap slip lasts 0.12 s longer.'],
  [0,2,4,'target','反攻','Reversal','反撃倍率に +0.4。','Add 0.4 to the counter multiplier.'],
- [-1,1,3,'star','蓄電','Charge','有効打でバーストゲージ +5。','Gain 5 extra burst per clean hit.']
+ [-1,1,3,'star','蓄電','Charge','有効打でバーストゲージ +5。','Gain 5 extra burst per clean hit.'],
+ [1,-2,2,'eye','看破','Scout','フェイントの出始めに文字と専用音で予告。','Reveal feints early with a label and a distinct sound.']
 ]
 export const pad=n=>String(n).padStart(2,'0')
 export function createSave(){

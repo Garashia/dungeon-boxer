@@ -1,8 +1,12 @@
 import {CONTACT,styleAt,contactInfo,strikePose} from './strike.js'
-import {foes,level,maxhp} from './data.js'
+import {foes,level,maxhp,SCOUT} from './data.js'
 const {round,min,max,sin,PI}=Math
 const clip=v=>min(1,max(0,v))
 export const SLIP_LIMIT=5
+// Read the opening from the actual move, including phase changes and later runs.
+const intercepts=[['LH'],['RL'],['RL','LL'],['RH'],['LL'],['RH','LL']]
+const styles=[['cross','rush'],['hook','upper'],['rush','rush'],['cross','hook'],['hook','upper']]
+
 export class Fight{
  constructor(p,id,key,emit,assist=false){
   const foe=foes[id]
@@ -34,6 +38,28 @@ export class Fight{
   this.buffer=null
   this.punch=null
   this.report=0
+  this.duck=this.duckCD=this.breakTime=this.intercepts=this.uppers=this.ducks=0
+  this.rise=this.windowMove=this.trick=this.passed=false
+ }
+ get ringside(){
+  if(this.punch&&!this.punch.done)return !!(this.punch.tech||this.punch.force)
+  const h=this.impact
+  return !!h&&(h.ko||((h.tech||h.force)&&h.age<.21))
+ }
+ get reveal(){return this.state==='wind'&&this.fake&&this.has(SCOUT)}
+ get aperture(){
+  // A new, deliberate strike is required. A punch already under way or queued
+  // before the tell cannot turn into an intercept when the ring appears.
+  return this.windowMove&&this.state==='wind'&&!this.fake&&this.time<=.56&&this.time>=.115&&
+   !this.lock&&!this.freeze&&!this.stagger&&!this.duck&&!this.dodging&&this.sp>=(this.has(5)?9:12)
+ }
+ get canRise(){return this.rise&&(this.state==='open'||this.state==='strike'&&this.resolved)}
+ duckLow(){
+  if(this.state==='intro'||this.duckCD>0||this.stagger>0||this.slipCD>0||this.punch&&!this.punch.done)return
+  this.releaseSlip()
+  this.duck=.54;this.duckCD=.73
+  this.blocking=false;this.buffer=null
+  this.emit('duck')
  }
  has(i){return this.p.skills.includes(i)}
  change(state,time){this.state=state;this.time=time;this.full=time}
@@ -46,7 +72,7 @@ export class Fight{
   this.slipHold=0
  }
  startSlip(cmd){
-  if(this.state==='intro'||this.slipCD>0||this.stagger>0||this.punch&&!this.punch.done)return
+  if(this.state==='intro'||this.duck>0||this.slipCD>0||this.stagger>0||this.punch&&!this.punch.done)return
   this.dir=cmd==='a'?-1:1
   this.slip=this.has(10)?.56:.44
   if(this.slipInput){
@@ -57,8 +83,9 @@ export class Fight{
   this.slipCD=.57;this.emit('dodge')
  }
  // One pending input, with a short expiry, helps clean alternating punches.
- act(cmd,source){
+ act(cmd,source,queued=false){
   if(this.over)return
+  if(cmd==='s'){this.duckLow();return}
   if(cmd==='a'||cmd==='d'){
    if(this.slipInput&&this.slipInput.source===source)return
    if(source!==undefined){
@@ -69,7 +96,7 @@ export class Fight{
    return
   }
   if(this.state==='intro'||!['j','k','u','i','l'].includes(cmd))return
-  if(this.lock>0||this.stagger>0||this.slip>.12){
+  if(this.lock>0||this.stagger>0||this.slip>.12||this.duck>0&&!this.canRise){
    // From contact through recovery, keep the next punch ready. Only the last command is kept.
    const reserve=this.punch?.done?max(.15,this.lock+.05):.15
    this.buffer={cmd,until:this.timer+reserve};return
@@ -78,13 +105,24 @@ export class Fight{
   if(force&&this.power<100){this.emit('empty');return}
   const cost=force?0:(hand===1?19:12)-(this.has(5)?3:0)
   if(this.sp<cost){this.emit('tired');return}
+  const high=!'ui'.includes(cmd)
+  const intercept=!queued&&!force&&this.aperture&&high!==this.aim
+  const rising=!force&&this.canRise&&high
+  if(this.state==='wind')this.windowMove=false
+  this.rise=false
+  if(this.duck)this.duck=0
   if(force)this.power=0
   this.releaseSlip()
   this.spend(cost);this.blocking=false
-  this.high=!'ui'.includes(cmd)
+  this.high=high
   this.lock=force?.64:hand===1?.37:.275
   const count=this.comboTime>CONTACT*this.lock?this.string+1:1
   this.punch={hand,high:this.high,force,duration:this.lock,done:false,combo:this.combo,...styleAt(count,force)}
+  if(intercept||rising){
+   this.punch.tech=rising?'rising':'intercept'
+   this.punch.variant=rising?'upper':'drive'
+   this.punch.tier=3
+  }
   this.buffer=null
   this.emit('punch')
  }
@@ -92,7 +130,8 @@ export class Fight{
  hitFoe(){
   let {hand,force}=this.punch
   this.punch.done=true
-  let counter=this.state==='open'
+  const tech=this.punch.tech
+  const counter=!!tech||this.state==='open'
   let closed=!force&&!counter&&this.guard===+this.high
   const alt=hand!==this.last&&this.comboTime>0&&this.combo>0
   this.combo=closed?0:alt?this.combo+1:1
@@ -102,6 +141,16 @@ export class Fight{
   this.last=hand
   let base=hand<0?8:13+(this.has(1)?3:0)
   let dealt=closed?1+(this.has(2)?4:0):force?38+level(this.p):round((base+level(this.p)-1)*(alt?1.25+(this.has(3)?.25:0):1)*(counter?1.7+(this.has(11)?.4:0):1))
+  if(tech){
+   if(tech==='intercept'){
+    this.intercepts++;this.turn++
+    this.chain=false
+    this.change('open',1.04)
+    this.breakTime=.96
+   }else this.uppers++
+   dealt+=tech==='intercept'?9:13
+   this.power=min(100,this.power+15)
+  }
   if(!closed){
    this.clean++;if(counter)this.counters++
    this.power=min(100,this.power+(force?0:9+(this.has(12)?5:0)))
@@ -111,6 +160,10 @@ export class Fight{
   }
   this.hp=max(0,this.hp-dealt)
   this.impact=contactInfo(this.punch,closed?'block':force?'burst':counter?'counter':'hit',this.combo,!this.hp)
+  if(tech&&!this.impact.ko){
+   this.impact.stop=tech==='intercept'?.23:.24
+   this.impact.weight=tech==='intercept'?.86:.96
+  }
   this.freeze=this.impact.stop
   this.emit(this.impact.kind,dealt)
   if(!this.hp)this.finish('win')
@@ -127,18 +180,29 @@ export class Fight{
   this.actual=move[0]==='L'?-1:1
   this.side=fake?-this.actual:this.actual
   this.aim=move[1]==='H'
-  this.fake=fake
+  this.fake=this.trick=fake
+  this.rise=this.passed=false
+  const key=move.slice(0,2)
+  this.windowMove=intercepts[this.id].includes(key)&&!move.includes('+')
+  this.line=this.id===5?(this.aim?(this.turn%2?'hook':'cross'):(this.turn%2?'rush':'upper')):styles[this.id][this.aim?0:1]
   let duration=[1,.79,1.16,.78,.91,.81][this.id]-(move.includes('+')?.24:0)
   duration+=fake?.46:0
   this.change('wind',max(.47,duration-min(.12,this.p.cycle*.04))+(this.has(6)?.18:0)+(this.assist?.31:0))
-  this.emit(fake?'feint':'warning')
+  this.emit(this.reveal?'feint':'warning')
  }
  incoming(){
   const heavy=!this.aim||this.id===2
   const dmg=round((12+this.id*2+(heavy?5:0)+this.p.cycle*3)*(this.assist?.65:1))
   let cost=heavy?32:19
   if(this.has(7))cost/=2
-  if(this.dodging&&this.dir===-this.side){
+  if(this.duck>0&&this.aim){
+   this.rise=this.passed=true
+   this.ducks++;this.avoids++
+   this.power=min(100,this.power+25)
+   this.report=.98
+   this.emit('ducked')
+  }else if(this.dodging&&this.dir===-this.side){
+   this.passed=true
    const perfect=this.slip>(this.has(10)?.56:.44)-.17
    this.perfect+=+perfect;this.avoids++
    this.power=min(100,this.power+(perfect?38:22));this.report=perfect?1.15:.82
@@ -148,13 +212,13 @@ export class Fight{
    this.report=.36;this.emit('guard')
   }else{
    this.p.hp=max(0,this.p.hp-dmg)
-   this.received+=dmg;this.stagger=.3;this.combo=this.string=0
+   this.received+=dmg;this.stagger=.3;this.duck=0;this.combo=this.string=0
    this.punch=null;this.lock=0;this.left=this.right=0;this.report=0
    this.freeze=max(this.freeze,.058);this.emit('hurt',dmg)
    if(!this.p.hp)this.finish('loss')
   }
  }
- finish(result){this.over=result;this.change(result,1.32);this.slip=0;this.releaseSlip();this.blocking=false;this.emit(result==='win'?'ko':'loss')}
+ finish(result){this.over=result;this.change(result,1.32);this.slip=this.duck=0;this.rise=false;this.releaseSlip();this.blocking=false;this.emit(result==='win'?'ko':'loss')}
  step(dt){
   if(this.freeze>0){
    const paused=min(dt,this.freeze)
@@ -164,7 +228,7 @@ export class Fight{
   }
   if(this.impact&&(this.impact.age+=dt)>(this.impact.ko?1.32:.6))this.impact=null
   this.time-=dt
-  for(let key of ['slip','slipCD','stagger','lock','regen','comboTime','dizzy'])this[key]=max(0,this[key]-dt)
+  for(let key of ['duck','duckCD','breakTime','slip','slipCD','stagger','lock','regen','comboTime','dizzy'])this[key]=max(0,this[key]-dt)
   if(this.state!=='intro'&&!this.over)this.timer+=dt
   if(this.comboTime===0)this.combo=this.string=0
   if(this.slipHold>0){
@@ -172,7 +236,7 @@ export class Fight{
    if(this.slipHold<1e-8){this.slipHold=0;this.emit('slipEnd')}
   }
   if(this.slipInput?.waiting)this.startSlip(this.slipInput.cmd)
-  this.blocking=!this.over&&this.hold&&!this.dodging&&this.lock<=0&&this.stagger<=0
+  this.blocking=!this.over&&this.hold&&!this.duck&&!this.dodging&&this.lock<=0&&this.stagger<=0
   if(!this.regen)this.sp=min(100,this.sp+dt*(this.blocking?8:32)*(this.has(4)?1.45:1))
   this.hit=max(0,this.hit-dt*5)
   if(this.punch){
@@ -185,7 +249,7 @@ export class Fight{
   }
   if(this.buffer){
    if(this.timer>this.buffer.until)this.buffer=null
-   else if(!this.lock&&!this.stagger&&this.slip<=.12){let cmd=this.buffer.cmd;this.buffer=null;this.act(cmd)}
+   else if(!this.lock&&!this.stagger&&this.slip<=.12&&(!this.duck||this.canRise)){let cmd=this.buffer.cmd;this.buffer=null;this.act(cmd,undefined,true)}
   }
   if(!this.used&&!this.over&&this.state!=='intro'){
    const p=this.p
@@ -214,11 +278,14 @@ export class Fight{
      else this.change('idle',this.chain?.19:.76)
      break
     }
-    case 'open':this.change('idle',this.chain?.09:.58);this.chain=false;break
+    case 'open':this.rise=false;this.change('idle',this.chain?.09:.58);this.chain=false;break
    }
   }
   const fraction=1-clip(this.time/(this.full||1))
-  this.anim={impact:this.impact,side:this.side,high:this.aim,wind:this.state==='wind'?fraction**.6:+(this.state==='strike'&&fraction<.5),
+  this.anim={active:true,late:this.id===5&&this.hp<this.max*.5,line:this.line,passed:this.passed,
+   fakeDip:this.state==='wind'&&this.trick?clip(1-Math.abs(fraction-.47)/.145):0,
+   breakPose:sin(PI*clip((.96-this.breakTime)/.96))**.72,
+   impact:this.impact,side:this.side,high:this.aim,wind:this.state==='wind'?fraction**.6:+(this.state==='strike'&&fraction<.5),
    strike:this.state==='strike'?sin(PI*fraction)**.7:0,hit:this.hit,stun:this.state==='open'?.62:0,down:this.over==='win'?clip(fraction*1.65):0}
  }
 }

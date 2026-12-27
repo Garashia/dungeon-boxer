@@ -202,3 +202,33 @@ kbd{font:1.18rem Tech;display:inline-flex;align-items:center;justify-content:cen
 
 #cue.victory:not(:empty){font-size:clamp(6.4rem,min(23vh,28vw),15rem);letter-spacing:-.04em;padding:0 .37em .06em .21em;text-shadow:.018em .026em #fff4bb,.045em .066em #eb3211,.06em .083em #551223,.08em .115em #090d18;isolation:isolate}
 #cue.victory:not(:empty):before{content:"";z-index:-1;position:absolute;inset:17% -18% 4% -23%;transform:rotate(2deg);background:linear-gradient(110deg,#130a19,#070a17 56%,#461119);clip-path:polygon(3% 29%,23% 22%,13% 16%,89% 0,83% 12%,100% 17%,88% 26%,94% 40%,83% 65%,99% 68%,73% 80%,82% 86%,17% 100%,25% 88%,0 82%,16% 69%,9% 61%,17% 43%)}
+
+/* A clear line of sight to the shoulder and the blue counter target. */
+#cue small{font-size:.68em;display:inline-block;vertical-align:.1em;padding:.07em .46em;margin-right:.8em;border:1px solid currentColor;border-radius:.16em}
+#cue.chain{color:#ffbf7c;border-color:#ff7822}
+#opportunity,#technique{position:absolute;left:50%;top:81%;transform:translate(-50%,-50%);white-space:nowrap}
+#opportunity:empty,#technique:empty{display:none}
+#opportunity{padding:.39em 1.46em;background:#6df9ff;color:#051324;font:900 1.21rem/1.25 sans-serif;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%)}
+#fightpad button.mark,#fightpad .duck.under{color:#a9ffff;background:#08405c;border-color:#64edff;box-shadow:inset 0 -.19rem #66f9ff,0 0 .8rem #4aebff66}
+#fightpad button.mark kbd{color:#b1ffff}
+#technique{font:italic 3.15rem/1 Race;letter-spacing:.01em;top:73%;padding:.08em .65em .15em .44em;color:white;transform:translate(-50%,-50%) rotate(-4deg);background:linear-gradient(103deg,transparent 0 5%,#080d1cf0 5.2% 93%,#67ebff 93.2% 96%,transparent 96.2%);text-shadow:.048em .055em #047fa3}
+#game.ring .shade{box-shadow:inset 0 5vh #030815,inset 0 -5vh #030815;background:linear-gradient(#01071666,transparent 26%,transparent 74%,#01071688)}
+#game.ring #cue.victory{top:30%}
+#game.decided #fightpad,#game.decided #signals,#game.decided #combo{visibility:hidden}
+#game.ring #signals .counter{font-size:2.8rem}
+#game.ring #fightpad{opacity:.79}
+@media (min-width:941px){#combo{right:var(--edge);left:auto;top:24%}}
+@media (max-width:740px),(max-aspect-ratio:1/1){
+ #cue small{font-size:.65em}
+ #opportunity{top:min(75%,calc(100% - 12.15rem));font-size:1.13rem}
+ #cue:not(.finish){top:min(68%,calc(100% - 15.6rem));padding:.43rem 1.01rem}
+ #technique{top:min(69%,calc(100% - 15.6rem));font-size:min(2.99rem,8.8vw)}
+ #game.ring #cue.victory{top:29%}
+ #fightpad button.guard{font-size:.91rem}
+}
+@media (max-height:570px) and (orientation:landscape){
+ #opportunity{top:79%;font-size:1.05rem}
+ #cue:not(.finish){top:68%;font-size:1.31rem;padding:.38rem .98rem}
+ #technique{top:71%}
+ #fightpad .guard kbd{display:none}
+}

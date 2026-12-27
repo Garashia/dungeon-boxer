@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Fight} from './fight.js'
-import {adjacent, canUnlock, cells, createSave, dirs, enemyLevel, floors, foes, level, maxhp, posKey, remaining, skills} from './data.js'
+import {adjacent, canUnlock, cells, createSave, dirs, enemyLevel, floors, foes, level, maxhp, posKey, remaining, skills, SCOUT} from './data.js'
 
 const tick=1/120
 function until(b,predicate){
@@ -208,14 +208,135 @@ test('Breath increases stamina recovery, Read lengthens wind-up, assist also red
 test('A feint reverses exactly once and the final telegraph gives the correct slip direction',()=>{
   const b=firstAttack(encounter(3))
   assert.equal(b.fake,true)
+  assert.equal(b.reveal,false)
   const announced=b.side
+  until(b,()=>b.anim.fakeDip>.72)
+  assert.equal(b.side,announced)
   until(b,()=>!b.fake)
   assert.equal(b.state,'wind')
   assert.equal(b.side,-announced)
   assert.equal(b.side,b.actual)
-  assert.deepEqual(b.events.map(e=>e.name),['bell','feint','warning'])
+  assert.deepEqual(b.events.map(e=>e.name),['bell','warning','warning'])
   slip(b)
   assert.equal(b.perfect,1)
+})
+
+test('Only Scout reveals a feint. It changes neither timing nor genuine attacks',()=>{
+  const p=createSave()
+  p.lp=2
+  assert.equal(canUnlock(p,SCOUT),false)
+  for(const path of [[4,5],[7,6]]){
+    p.skills=[0,...path]
+    assert.equal(canUnlock(p,SCOUT),true)
+  }
+  p.lp--
+  assert.equal(canUnlock(p,SCOUT),false)
+  for(const assist of [false,true]){
+    const plain=firstAttack(encounter(3,{unlocked:[6],assist}))
+    const scout=firstAttack(encounter(3,{unlocked:[6,SCOUT],assist}))
+    near(plain.time,scout.time)
+    assert.equal(plain.reveal,false)
+    assert.equal(scout.reveal,true)
+    until(scout,()=>!scout.fake)
+    assert.equal(scout.reveal,false)
+    assert.deepEqual(scout.events.map(e=>e.name),['bell','feint','warning'])
+    const real=firstAttack(encounter(0,{unlocked:[SCOUT],assist}))
+    assert.equal(real.reveal,false)
+    assert.equal(real.events.at(-1).name,'warning')
+  }
+})
+
+test('An intercept hits the opposite zone, cancels the attack and gives a timed opening',()=>{
+  for(const [id,cmd] of [[0,'i'],[2,'k']]){
+    const b=firstAttack(encounter(id))
+    assert.equal(b.aperture,false)
+    until(b,()=>b.aperture&&b.time<.13)
+    assert.equal(strike(b,cmd),31)
+    assert.equal(b.intercepts,1)
+    assert.equal(b.turn,1)
+    assert.equal(b.state,'open')
+    assert.equal(b.impact.tech,'intercept')
+    assert.equal(b.ringside,true)
+    near(b.time,1.04)
+    near(b.freeze,.23)
+    assert.equal(b.power,24)
+    until(b,()=>b.breakTime<.53)
+    assert.ok(b.anim.breakPose>.9)
+    assert.equal(b.ringside,false)
+    until(b,()=>b.state==='idle')
+    assert.equal(b.received,0)
+    assert.equal(b.turn,1)
+  }
+})
+
+test('Early, late, wrong-zone and buffered punches never receive an intercept bonus',()=>{
+  for(const [when,cmd,queued] of [[.7,'u',false],[.107,'u',false],[.4,'k',false],[.4,'i',true]]){
+    const b=firstAttack(encounter())
+    until(b,()=>b.time<=when)
+    b.act(cmd,undefined,queued)
+    assert.equal(b.punch.tech,undefined)
+    assert.equal(b.windowMove,false)
+    resolve(b)
+    assert.equal(b.intercepts,0)
+    assert.ok(b.received>0)
+  }
+})
+
+test('Every opponent has a readable opening, never on the false side or a quick second punch',()=>{
+  for(const [id,foe] of foes.entries()){
+    let found=false
+    for(const [index,move] of foe.pattern.entries()){
+      const b=encounter(id)
+      b.turn=index
+      firstAttack(b)
+      while(b.state==='wind'){
+        if(b.aperture){
+          assert.equal(b.side,b.actual)
+          assert.equal(b.fake,false)
+          assert.ok(!move.endsWith('+'))
+          found=true
+        }
+        b.step(tick)
+      }
+    }
+    assert.ok(found,foe.code)
+  }
+})
+
+test('Ducking a high punch costs no stamina and primes exactly one rising counter',()=>{
+  const b=firstAttack(encounter())
+  until(b,()=>b.time<.22)
+  b.act('s')
+  near(b.duck,.54)
+  until(b,()=>b.canRise)
+  assert.equal(b.received,0)
+  assert.equal(b.ducks,1)
+  assert.equal(b.sp,100)
+  assert.equal(b.power,25)
+  assert.equal(strike(b,'k'),35)
+  assert.equal(b.impact.tech,'rising')
+  assert.equal(b.power,49)
+  near(b.freeze,.24)
+  assert.equal(b.canRise,false)
+  strike(b,'j')
+  assert.equal(b.uppers,1)
+  assert.equal(b.impact.tech,undefined)
+})
+
+test('An early duck expires. A low punch still lands. Duck is usable even at zero stamina',()=>{
+  for(const [id,when,success] of [[0,.88,false],[2,.24,false],[0,.24,true]]){
+    const b=firstAttack(encounter(id))
+    until(b,()=>b.time<when)
+    b.sp=0;b.regen=2
+    b.p.protocol=2
+    b.act('s')
+    assert.ok(b.duck>0)
+    resolve(b)
+    assert.equal(b.sp,0)
+    assert.equal(b.canRise,success)
+    assert.equal(b.received===0,success)
+    assert.equal(b.avoids,+success)
+  }
 })
 
 test('KO and defeat stop input, emit one result each, and reach the finished state',()=>{

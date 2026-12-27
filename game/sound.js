@@ -241,6 +241,15 @@ export class Sound {
         metal(529*vary,.118,.004,.25);
         air(2480,870,.081,.19,release,.002,-pan);
         break;
+      case 'duck':
+        air(1430,83,.28,.42,0,.065)
+        tone(217,53,.24,.11,0,'triangle',.034)
+        break;
+      case 'ducked':
+        air(780,5250,.22,.28,0,.016,-.57)
+        air(4280,547,.21,.23,.063,.034,.65)
+        metal(996,.09,.134,.33)
+        break;
       case 'dodge':
         air(590,2610,.288,.31,0,.065);
         air(1432,210,.248,.27,.049,.047);
@@ -254,6 +263,14 @@ export class Sound {
       case 'counter':
       case 'burst':
         impact();
+        if(info?.tech==='intercept'){
+          metal(1433,.14,.012,.47);tone(493,184,.245,.21,.04,'triangle')
+          air(4400,205,.42,.38,release*.72)
+        }else if(info?.tech==='rising'){
+          tone(89,547,.37,.157,.02,'triangle',.024)
+          air(276,4710,.39,.57,.016,.116)
+          metal(687,.11,release,.73)
+        }
         if(key==='burst') {
           tone(81,412,release+.059,.132,.005,'triangle',release*.78);
           tone(149,35,.568,.32,release);

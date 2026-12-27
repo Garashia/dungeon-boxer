@@ -99,7 +99,7 @@ function nav(){
 }
 function controls(){
  const keyBtn=(key,label,cls='')=>btn(key,tag(key.toUpperCase())+label,cls)
- return '<div id="fightpad"><div class="slips">'+keyBtn('a','◀ '+tr('左回避','SLIP L'))+keyBtn('d',tr('右回避','SLIP R')+' ▶')+keyBtn('space',tr('ガード','GUARD'),'wide guard')+'</div><div class="punches">'+keyBtn('j',tr('左 顔','L HIGH'))+keyBtn('k',tr('右 顔','R HIGH'))+keyBtn('u',tr('左 胴','L BODY'))+keyBtn('i',tr('右 胴','R BODY'))+'</div>'+btn('l',tag('L')+' BURST <span id="power">0</span>','force')+'</div>'
+ return '<div id="fightpad"><div class="slips">'+keyBtn('a','◀ '+tr('左回避','SLIP L'))+keyBtn('d',tr('右回避','SLIP R')+' ▶')+keyBtn('s',tr('↓ 潜る','↓ DUCK'),'duck')+keyBtn('space',tr('ガード','GUARD'),'guard')+'</div><div class="punches">'+keyBtn('j',tr('左 顔','L HIGH'))+keyBtn('k',tr('右 顔','R HIGH'))+keyBtn('u',tr('左 胴','L BODY'))+keyBtn('i',tr('右 胴','R BODY'))+'</div>'+btn('l',tag('L')+' BURST <span id="power">0</span>','force')+'</div>'
 }
 function show(){
  document.documentElement.lang=opt.en?'en':'ja'
@@ -110,7 +110,7 @@ function show(){
    '<div class="objective">'+icon('target')+objective()+'</div>'+label()+'<div id="action">'+engage()+'</div>'+nav()
  }else{
   const f=foes[b.id]
-  html+='<div id="opponent"><div>'+icon('skull')+'<small>LV.'+pad(enemyLevel(p,b.id))+'</small>'+local(f.name)+'<span id="foehp"></span></div><div class="track"><i id="foebar"></i></div></div><div id="cue"></div><div id="combo"></div><div id="signals"></div>'+controls()
+  html+='<div id="opponent"><div>'+icon('skull')+'<small>LV.'+pad(enemyLevel(p,b.id))+'</small>'+local(f.name)+'<span id="foehp"></span></div><div class="track"><i id="foebar"></i></div></div><div id="cue"></div><div id="opportunity"></div><div id="technique"></div><div id="combo"></div><div id="signals"></div>'+controls()
  }
  $('game').innerHTML=html+ '<div id="toast" role="status"></div><div id="modal"></div>'
  hud()
@@ -124,19 +124,35 @@ function hud(){
  if(!b)return
  const {state,side,time,full,guard,combo,hp:foehp,power}=b
  setText('foehp',foehp);$('foebar').style.width=foehp/b.max*100+'%'
+ const film=b.ringside&&!opt.reduce,op=b.aperture,rise=b.canRise
+ $('game').classList.toggle('ring',film)
+ $('game').classList.toggle('decided',!!b.over)
+ const technique=b.punch&&!b.punch.done?b.punch:b.impact
+ const inShot=b.ringside&&!b.over
+ const suffix=technique?.tech==='rising'?'RISING UPPER':technique?.tech==='intercept'?'INTERCEPT':'BURST'
+ setText('technique',inShot?suffix:'')
+ const call=op?tr('迎撃　','STOP　')+(b.aim?tr('胴 U / I','BODY U / I'):tr('顔 J / K','HEAD J / K')):rise?tr('打ち上げ　顔 J / K','UPPER　J / K'):''
+ setText('opportunity',call)
+ const choice=op?(b.aim?'ui':'jk'):rise?'jk':''
+ $('fightpad').querySelectorAll('.punches button').forEach(el=>el.classList.toggle('mark',choice.includes(el.dataset.act)))
+ const low=$('fightpad').querySelector('.duck')
+ low.classList.toggle('go',b.duck>0)
+ low.classList.toggle('under',!b.duck&&!b.duckCD&&b.aim&&state==='wind'&&time<.41)
  let s='',c=''
  if(b.over){s=b.over==='win'?(b.freeze>0?'':'K.O.'):'DOWN';c=b.over==='win'?'finish victory':'finish'}
  else if(state==='intro'){s='FIGHT!';c='finish'}
  else if(state==='strike'&&b.resolved){s=b.report>0?'OK!':'HIT';c=b.report>0?'opening':'warn'}
  else if(state==='wind'||state==='strike'){
   const now=time<=(b.has(10)?.46:.34)||state==='strike'
-  if(b.fake){s=tr('フェイント …','FEINT …');c='feint'}
+  if(b.reveal){s=tr('看破　フェイント','SCOUT　FEINT');c='feint'}
   else {c=now?'warn now':'warn';s=(side===1?'◀ A　':'')+(now?tr('今だ！','NOW!'):tr('回避','SLIP'))+(side===-1?'　D ▶':'')}
+  if(!b.reveal)s='<small>'+ (b.aim?tr('顔','HIGH'):tr('胴','LOW'))+'</small>'+s
   s+='<i style="width:'+round(100*(state==='strike'?1:1-time/full))+'%"></i>'
- }else if(state==='open'){s=b.chain?tr('追撃に注意','DOUBLE!'):tr('反撃！','COUNTER!');c=b.chain?'feint':'opening'}
+ }else if(state==='open'){s=b.breakTime?tr('体勢崩し！','STAGGER!'):b.chain?tr('追撃に注意','DOUBLE!'):tr('反撃！','COUNTER!');c=b.chain?'chain':'opening'}
  else{s=guard?tr('胴を狙え　U / I','BODY　U / I'):tr('顔を狙え　J / K','HEAD　J / K');c='idle'}
+ if(rise||inShot){s='';c=''}
  setText('cue',s);$('cue').className=c;
- $('fightpad').querySelectorAll('.slips button:not(.guard)').forEach(el=>{
+ $('fightpad').querySelectorAll('.slips [data-act=a],.slips [data-act=d]').forEach(el=>{
   const pressed=b.slipHold>0&&el.dataset.act===(b.dir<0?'a':'d')
   el.classList.toggle('go',!pressed&&c==='warn now'&&el.dataset.act===(side===1?'a':'d'))
   el.classList.toggle('evading',pressed)
@@ -170,6 +186,7 @@ function event(type,n){
   tag.style.setProperty('--mass',Math.min(1.15,hit.weight))
   tag.style.top=(hit.high?35:49)+'%'
   if(hit.ko)return
+  if(hit.tech)tag.textContent=n
  }
  $('signals').append(tag);setTimeout(()=>tag.remove(),740)
 
@@ -198,8 +215,10 @@ function dialog(name){
   txt=[
    ['01　'+tr('迷宮を進む','Explore'),tr('W または ↑ で前進。A / D または ← / → で旋回。戻るときは同じ方向に2回旋回して前進。F で正面の敵と戦うか、装置を使う。M で地図を開く。全機を倒してリフトへ進もう。','W or ↑ to move forward. A/D or ←/→ to turn. Turn twice to go back. F to fight or use a device. M opens the map. Defeat every unit, then take the lift.')],
    ['02　'+tr('ガードの隙を突く','Punch through'),tr('顔には J / K、胴には U / I。構えが変わったら上下を打ち分ける。続けて当てると拳の軌道が変化。左右交互なら威力も上がる。命中時に次の一打を入力できる。黄色い ST が減ったら手を休める。','J/K to the head, U/I to the body. Switch targets when the guard shifts. Chain hits for different punches. Alternate hands for extra damage. Queue the next punch on contact. Rest to refill yellow stamina.')],
-   ['03　'+tr('かわして反撃','Slip and counter'),tr('矢印の方向に A / D または ← / → で回避。スタミナ消費なし。長押しで最長5秒。続けるには離して再入力。直前に押すとジャスト回避。黄色のフェイントに注意。回避中もパンチで反撃できる。Space 長押しでガード、ゲージ満タンで L を押すとガードを貫く。','Follow the arrow with A/D or ←/→. Slips cost no stamina. Hold for up to 5s. Release and press again to repeat. Time a perfect slip just before impact. Wait out yellow feints. Punch to counter, hold Space to block or use L at full power to break guard.')],
-   ['04　'+tr('機体を育てる','Build your boxer'),tr('G でスキルボードを開き、LP で隣接マスを解放。自動支援は1試合1回。R で敵の癖を読み返して再戦できる。画面上の各ボタンでも操作可能。','G opens the board. Spend LP on adjacent nodes. One automatic support per match. R to review notes or spar. On-screen buttons work too.')]]
+   ['03　'+tr('かわして反撃','Slip and counter'),tr('矢印の方向に A / D または ← / → で回避。スタミナ消費なし。長押しで最長5秒。続けるには離して再入力。直前に押すとジャスト回避。肩の引き直しに注意。看破を取るとフェイントを事前に表示。回避中もパンチで反撃できる。Space 長押しでガード、ゲージ満タンで L を押すとガードを貫く。','Follow the arrow with A/D or ←/→. Slips cost no stamina. Hold for up to 5s. Release and press again to repeat. Time a perfect slip just before impact. Watch for a shoulder hitch. Scout reveals feints early. Punch to counter, hold Space to block or use L at full power to break guard.')],
+   ['04　'+tr('先手を取る','Interrupt'),tr('青い輪が出たら、顔なら J / K、胴なら U / I をその瞬間に押す。拳を引いて待ち、攻撃を迎撃すると相手が崩れる。連打の予約では迎撃できない。','Watch for a blue ring. Strike the marked head (J/K) or body (U/I) to interrupt and stagger. Wait for the opening. Queued punches cannot intercept.')],
+   ['05　'+tr('潜って打ち上げる','Duck and rise'),tr('顔へのパンチに合わせて S / ↓ または「潜る」を1回。くぐった直後の一発を J / K で顔に返すとライジングアッパー。胴打ちは潜れない。大技も一人称で見るには「画面揺れを抑える」をオン。','Tap S, ↓ or Duck just before a high strike. Answer immediately with J/K for a rising uppercut. Body blows still connect. Enable Reduce motion to stay in first person.')],
+   ['06　'+tr('機体を育てる','Build your boxer'),tr('G でスキルボードを開き、LP で隣接マスを解放。自動支援は1試合1回。R で敵の癖を読み返して再戦できる。画面上の各ボタンでも操作可能。','G opens the board. Spend LP on adjacent nodes. One automatic support per match. R to review notes or spar. On-screen buttons work too.')]]
    .map(([h,s])=>'<h3>'+h+'</h3>'+note(s)).join('')+primary('close',tr('ゲームに戻る','Resume'))
  }else if(name==='m'){
   title=loc();eyebrow='SECTOR MAP'
@@ -225,6 +244,7 @@ function dialog(name){
   const victory=name==='win',f=foes[win.id]
   title=victory?'KNOCKOUT':'DOWN';eyebrow=(win.spar?'SPARRING / ':'')+f.code
   txt='<div class="results">'+stat('TIME',win.time.toFixed(1)+'s')+stat('COMBO',win.longest)+stat('COUNTER',win.counters)+stat('PERFECT',win.perfect)+'</div>'
+  if(win.intercepts||win.uppers)txt+=note(tr('迎撃 ','Intercepts ')+win.intercepts+'　／　'+tr('ライジングアッパー ','Rising uppers ')+win.uppers)
   if(victory&&!win.spar){
    txt+='<h3>+'+win.lp+' LP　+'+win.xp+' EXP　+'+win.heal+' HP</h3>'+(win.lp===3?note(tr('ジャスト回避または無傷で +1 LP 加算済み','Includes +1 LP for a perfect slip or no damage')):'')+note((win.level?'LEVEL UP　LV.'+pad(level(p))+'　':'')+objective())+primary('close',tr('探索を続ける','Continue'))+row('g','board',tr('スキルボード','Skill board'),p.lp+' LP')
   }else{
@@ -233,7 +253,7 @@ function dialog(name){
  }else if(name==='clear'){
   title='ALL CLEAR';eyebrow='DUNGEON BOXER / RUN '+pad(p.cycle+1)
   txt=note(tr('全3層を制覇。スキルと図鑑を引き継いで、攻撃パターンが変化する次の周回へ進めます。','All three sectors cleared. Keep your skills and notes for the next run with altered patterns.'))+
-  '<div class="results">'+stat('WINS',p.wins)+stat('LEVEL',level(p))+stat('SKILL',p.skills.length+'/13')+'</div>'+primary('cycle',tr('次の周回へ','New cycle'))+row('close','rotate',tr('探索に戻る','Return to maze'))
+  '<div class="results">'+stat('WINS',p.wins)+stat('LEVEL',level(p))+stat('SKILL',p.skills.length+'/'+skills.length)+'</div>'+primary('cycle',tr('次の周回へ','New cycle'))+row('close','rotate',tr('探索に戻る','Return to maze'))
  }else{
   title=tr('確認','Confirm');eyebrow='SYSTEM'
   txt=note(name==='reset'?tr('進行状況、育成、図鑑を消去して最初から遊びますか？','Erase this save, all progress and records?'):name==='refund'?tr('全スキルを解除し、使った LP を回収しますか？','Reset all skills and return spent LP?'):tr('試合前の HP に戻して探索を再開しますか？','Return to the maze with pre-fight HP?'))+primary('yes',tr('実行する','Confirm'))+row('close','rotate',tr('キャンセル','Cancel'))
@@ -285,8 +305,8 @@ function fight(id,k,spar=false){
  audio.play('engage');show()
 }
 function result(){
- const {id,key:k,over,timer,perfect,longest,counters,received,spar,startHP}=b
- win={id,k,time:timer,perfect,longest,counters,spar}
+ const {id,key:k,over,timer,perfect,longest,counters,intercepts,uppers,received,spar,startHP}=b
+ win={id,k,time:timer,perfect,longest,counters,intercepts,uppers,spar}
  if(spar)p.hp=startHP
  else if(over==='win'){
   const e=records(id),lv=level(p)
@@ -368,8 +388,9 @@ document.addEventListener('pointerup',liftFinger);document.addEventListener('poi
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.altKey||e.metaKey||!view)return
  if(panel&&e.target.closest?.('#modal button')&&['Enter','Space'].includes(e.code))return
- const a=({ArrowUp:'w',ArrowLeft:'a',ArrowRight:'d',Space:'space',KeyV:'mute',Escape:'menu',Enter:'f',Slash:'help'})[e.code]||e.code.replace('Key','').toLowerCase()
- if(!['space','menu','mute','help',...'wadfjkuilgmr'].includes(a))return
+ const a=({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d',Space:'space',KeyV:'mute',Escape:'menu',Enter:'f',Slash:'help'})[e.code]||e.code.replace('Key','').toLowerCase()
+ if(a==='s'&&!b)return
+ if(!['space','menu','mute','help',...'wasdfjkuilgmr'].includes(a))return
  e.preventDefault();if(e.repeat)return
  if(panel&&a==='f'&&['win','loss','menu','clear'].includes(panel)){press(panel==='loss'?'retry':'close');return}
  if(!panel&&!b&&a==='w'){held=a;heldDelay=.2}

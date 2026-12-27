@@ -87,11 +87,29 @@ export function makeFX(canvas,scene){
   }
   g.restore()
  }
- function draw(cam,origin,point,hit,time,swing,q,tip,reduce,floor){
+ // Project the opening onto the moving plate so it is legible without color.
+ function opening(p,R,reduce){
+  const x=(1+p.x)*W/2,y=(1-p.y)*H/2,t=reduce?0:performance.now()*.003
+  const r=R*.066
+  g.save();g.translate(x,y);g.rotate(t)
+  g.lineWidth=max(2,r*.08)
+  g.shadowBlur=8;g.shadowColor='#28fff7'
+  for(let i=0;i<4;i++){
+   g.rotate(PI/2)
+   g.strokeStyle='#79ffff';g.beginPath();g.arc(0,0,r,.14,1.42);g.stroke()
+   g.beginPath();g.moveTo(1.25*r,0);g.lineTo(.82*r,.131*r);g.lineTo(.82*r,-.131*r)
+   g.closePath();g.fillStyle='#e8ffff';g.fill()
+  }
+  g.beginPath();g.arc(0,0,.15*r,0,TAU);g.fillStyle='#fff';g.fill()
+  g.restore()
+ }
+ function draw(cam,origin,point,hit,time,swing,q,tip,reduce,floor,weak,world=scene){
+  if(back.parent!==world)world.add(back)
   const R=min(H,W*1.14)
   back.visible=false
   if(dirty){g.clearRect(0,0,W,H);dirty=false}
   const flight=!reduce&&tip&&q&&q.travel>.28&&!swing.done
+  if(weak){opening(weak,R,reduce);dirty=true}
   if(!hit&&!flight)return
   dirty=true
   if(flight){

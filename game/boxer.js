@@ -8,7 +8,20 @@ const liveries = [
   [0xebf2fb,0x7893b4,0x2a4159,0x2382ff,0xff5523,0x3687cc,1.13],
   [0x12c9a5,0x098f87,0x133b40,0xc3fe56,0xbbff33,0x0c9e98,.91],
   [0xf12d23,0xb71418,0x66131d,0xffe0a4,0xffb917,0xef2f21,1.06],
-  [0xf5ad40,0xb46724,0x733228,0xfff0a6,0xfd3891,0x2b2941,1.1]
+  [0xf5ad40,0xb46724,0x733228,0xfff0a6,0xfd3891,0x2b2941,1.1],
+  [0xf2ede4,0x344057,0x17243e,0xffc025,0x21edff,0xd70930,.98]
+]
+// Idle rhythms and stances. The lead foot, guard and shoulders share a
+// weight transfer so the upper body never drifts off its supporting leg.
+const stances=[
+  // cadence (rad/s), hip sway, bounce, half-width, crouch, pitch, guard width
+  [4.35,.053,.021,.351,   0,   0,    0], // Junk Knuckle
+  [7.35,.081,.045,.325,.025,.025,-.025], // Neon Mantis
+  [2.64,.021,.012,.411,.077,.038,-.043], // Frost Wall
+  [4.92,.146,.029,.367,.038,.026, .021], // Veil Ghost
+  [3.78,.075,.029,.391,.097,.096, .043], // Red Ox
+  [3.24,.046,.018,.368,.012,  0, -.008], // Crown Zero
+  [5.15,.059,.031,.35, .046,.03,  .007]  // Player
 ]
 const voidBlack=0x080c19, black=0x131b2b, graphite=0x222c40,
       steel=0x415470, chrome=0x90abc1, white=0xfff6e4
@@ -50,6 +63,8 @@ function mould(rows,n=20,p=.68) {
 export function createBoxer(id=0) {
   const [paint,mid,shade,trim,eye,glove,build]=liveries[id]||liveries[0]
   const hero=id===5, tank=id===2, swift=id===1||id===3
+  const mantis=id===1, ghost=id===3, ox=id===4, player=id===6
+  const [tempo,weave,bounce,stance,squat,pitch,spread]=stances[id]||stances[0]
   const root=new T.Group()
   const finish=new T.MeshPhongMaterial({vertexColors:true,shininess:31,specular:0x384456})
   const glow=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false})
@@ -131,7 +146,7 @@ export function createBoxer(id=0) {
   plate(graphite,.16,.05,[-.125,.032,.125,.032,.08,-.132,0,-.159,-.08,-.132],.01)
   box(paint,0,.064,.196,.22,.119,.063,.018)
   box(black,0,.064,.225,.184,.084,.016,.007)
-  serial(0,.064,.235,.026,trim)
+  serial(0,.064,.235,.026,trim,player?0:id+1)
   // Rib stack and chest. Y measured from the lumbar pivot, 1.15 m.
   const trunk=joint('Thorax')
   cyl(voidBlack,0,.279,0,.3,.685,.19)
@@ -168,6 +183,10 @@ export function createBoxer(id=0) {
     if(id===4||hero) {
       plate(hero?paint:black,-.211,.104,[.243,.61,.338,.598,.474,.89,.37,.836],.008,s)
     }
+    if(player){
+      plate(trim,.32,.012,[.116,.564,.354,.704,.34,.638,.116,.52],.004,s,0,s*.22)
+      plate(glove,.313,.007,[.135,.458,.3,.474,.323,.498,.135,.492],.002,s,0,s*.22)
+    }
   }
   plate(black,.23,.074,[-.102,.684,.102,.684,.129,.465,0,.304,-.129,.465],.014)
   cyl(steel,0,.503,.319,.116,.057,.12,half,0,8)
@@ -180,7 +199,7 @@ export function createBoxer(id=0) {
   box(eye,0,.644,.32,.061,.018,.006)
   // Visor and mask
   const head=joint('Pilot')
-  const shell=hero?black:paint
+  const shell=hero||player?black:paint
   box(black,0,0,0,.419,.418,.374,.099)
   box(shade,0,.065,.011,.421,.284,.367,.091)
   put(mould([[-.022,.23,.209],[.086,.226,.207],[.168,.206,.178],[.209,.154,.14],[.229,.074,.09]],12,.62),shell)
@@ -193,10 +212,21 @@ export function createBoxer(id=0) {
     plate(mid,.218,.03,[.112,-.072,.21,-.019,.21,-.092,.136,-.185,.083,-.17],.01,s)
     plate(shell,.228,.031,[.014,.017,.2,.089,.17,.135,.043,.14],.009,s)
     plate(trim,.267,.003,[.036,.03,.193,.094,.156,.096,.042,.058],0,s)
-    if(!tank&&id!==3)plate(eye,.252,.002,[.007,-.003,.184,.061,.15,.002,.034,-.044,.007,-.041],0,s)
-    if(!tank&&id!==3)plate(-1,.255,.001,[.024,-.011,.14,.035,.102,.006,.023,-.028],0,s)
+    if(!tank&&!ghost&&!player){
+      plate(eye,.252,.002,[.007,-.003,.184,.061,.15,.002,.034,-.044,.007,-.041],0,s)
+      plate(-1,.255,.001,[.024,-.011,.14,.035,.102,.006,.023,-.028],0,s)
+    }
     bolt(s*.172,-.082,.27,.012)
-    if(id===0) {
+    if(player){
+      // Low racing helmet, one cyan visor, and a gold stripe over each ear.
+      plate(paint,.08,.134,[.031,.137,.192,.083,.221,.149,.141,.226,.032,.25],.01,s)
+      plate(trim,.192,.045,[.044,.154,.204,.106,.191,.151,.045,.209],.005,s)
+      plate(paint,.213,.075,[.088,-.105,.195,-.049,.222,-.088,.157,-.196,.05,-.22],.008,s)
+      cyl(paint,s*.291,-.003,-.011,.103,.034,.096,0,half,12)
+      cyl(trim,s*.312,-.003,-.011,.081,.015,.081,0,half,12)
+      cyl(black,s*.322,-.003,-.011,.057,.01,.057,0,half,12)
+      cyl(eye,s*.331,-.003,-.011,.032,.008,.032,0,half,12)
+    } else if(id===0) {
       plate(paint,.17,.025,[.041,.14,.16,.14,.151,.191,.041,.204],.006,s)
       for(let i=0;i<3;i++)box(black,s*(.071+i*.029),.172,.204,.017,.029,.004,0,0,0,-s*.4)
     } else if(id===1) {
@@ -277,6 +307,13 @@ export function createBoxer(id=0) {
   }
   if(tank)box(mid,0,.167,.108,.159,.126,.159,.039)
   if(hero)plate(paint,.27,.023,[-.064,.133,0,.284,.064,.133,0,.047],.008)
+  if(player){
+    box(black,0,.005,.257,.419,.119,.048,.021)
+    box(eye,0,.01,.278,.388,.067,.016,.007)
+    box(-1,0,.022,.286,.363,.011,.005)
+    box(trim,0,.199,.149,.049,.09,.144,.009)
+    plate(glove,.28,.026,[-.065,-.191,0,-.222,.065,-.191,.041,-.169,-.041,-.169],.005)
+  }
   const limbs=both.map(s=>{
     const shoulder=joint('Pauldron'+s)
     ell(black,0,0,0,.218,.186,.191)
@@ -285,7 +322,7 @@ export function createBoxer(id=0) {
     plate(hero?graphite:paint,-.158,.338,cap,.024,s)
     if(!swift){
       plate(hero?paint:mid,.209,.004,[.115,.179,.226,.042,.222,-.046,.179,-.059,.18,.036,.073,.178],0,s)
-      serial(s*.055,.042,.21,.049,black)
+      serial(s*.055,.042,.21,.049,black,player?0:id+1)
       bolt(s*.18,.02,.214,.011)
       bolt(-s*.06,.094,.21,.01)
     }
@@ -313,13 +350,19 @@ export function createBoxer(id=0) {
     if(hero||id===4){
       for(let i=0;i<2;i++)cyl(trim,s*(.089+i*.085),.177-.055*i,.036,.003,.198,.056,0,-s*.54)
     }
+    if(player){
+      // Outboard racing stripe remains visible from the side camera.
+      box(paint,s*.168,.044,.02,.155,.267,.372,.046,0,0,-s*.21)
+      box(glove,s*.179,.046,.013,.159,.102,.382,.021,0,0,-s*.21)
+      box(trim,s*.192,.118,.012,.151,.025,.369,.009,0,0,-s*.21)
+    }
     const upper=joint('Biceps'+s)
     cyl(voidBlack,0,-.25,0,.128,.505,.084)
     cyl(steel,0,-.255,0,.157,.195,.14)
     cyl(graphite,0,-.218,0,.172,.218,.146)
     cyl(mid,0,-.277,0,.156,.044,.157)
     cyl(steel,0,-.395,0,.11,.044,.11)
-    box(hero?paint:glove,s*.114,-.245,.055,.109,.192,.175,.028)
+    box(hero||player?paint:glove,s*.114,-.245,.055,.109,.192,.175,.028)
     cyl(graphite,0,-.5,0,.127,.241,.127,0,half)
     cyl(chrome,s*.12,-.5,0,.086,.035,.086,0,half)
     cyl(black,s*.139,-.5,0,.065,.024,.065,0,half)
@@ -343,20 +386,20 @@ export function createBoxer(id=0) {
     ],24,.76),glove)
     // Reinforced thumb pocket, inset seam and inner pad
     ell(shade,-s*.19,-.024,-.014,.095,.174,.113,-s*.45,.17,0,14)
-    ell(hero?paint:mid,-s*.21,-.023,-.018,.093,.163,.117,-s*.45,.17,0,14)
-    ell(hero?mid:paint,-s*.223,.005,.033,.092,.141,.101,-s*.45,.17,0,14)
+    ell(player?glove:hero?paint:mid,-s*.21,-.023,-.018,.093,.163,.117,-s*.45,.17,0,14)
+    ell(player?glove:hero?mid:paint,-s*.223,.005,.033,.092,.141,.101,-s*.45,.17,0,14)
     put(mould([[-.177,.147,.155,.015],[-.154,.176,.167,.014],[-.126,.186,.175,.02]],18),shade)
     cyl(black,0,-.221,0,.206,.147,.18,0,0,16)
     cyl(steel,0,-.296,0,.183,.028,.179,0,0,16)
-    cyl(paint,0,-.164,0,.212,.044,.208,0,0,16)
+    cyl(player?black:paint,0,-.164,0,.212,.044,.208,0,0,16)
     cyl(hero?paint:trim,0,-.267,0,.193,.023,.195,0,0,16)
     box(black,0,-.215,.192,.231,.099,.042,.015)
-    serial(0,-.215,.216,.032,white)
+    serial(0,-.215,.216,.032,white,player?0:id+1)
     for(const a of both)box(eye,a*.087,-.215,.217,.018,.049,.009)
     // Raised V logo, highlights and armour accents follow the mould curvature.
     for(const a of both) {
-      plate(tank?white:hero?paint:trim,.247,.001,[.002,-.021,.104,.062,.056,.062,.002,.019],0,a,0,a*.19)
-      plate(shade,.246,.001,[.002,-.052,.119,.039,.094,.01,.002,-.064],0,a,0,a*.26)
+      plate(tank||player?white:hero?paint:trim,.247,.001,[.002,-.021,.104,.062,.056,.062,.002,.019],0,a,0,a*.19)
+      plate(player?trim:shade,.246,.001,[.002,-.052,.119,.039,.094,.01,.002,-.064],0,a,0,a*.26)
     }
     for(let i=0;i<3;i++) {
       const x=.154+.015*i,y=-.012+.038*i,z=.207-.011*i
@@ -421,6 +464,10 @@ export function createBoxer(id=0) {
   // joints. Keep coordinates local to root, including for a rotated boxer.
   let busyHand=0
   const guardHand=hand=>hand===busyHand?-hand:hand
+  function knuckles(hand,out=V()){
+    const fist=limbs[hand===1?1:0].fist
+    return out.set(0,.256,-.021).multiply(fist.scale).applyQuaternion(fist.quaternion).add(fist.position)
+  }
   function target(high,hand,blocked,out=V()){
     let joint
     if(blocked){
@@ -435,16 +482,39 @@ export function createBoxer(id=0) {
     }
     return out.multiply(joint.scale).applyQuaternion(joint.quaternion).add(joint.position)
   }
-  function pose(t=0,{side=1,wind=0,strike=0,hit=0,down=0,guard=0,high=true,stun=0,impact,reduce=false}={}){
+  function pose(t=0,{side=1,wind=0,strike=0,hit=0,down=0,guard=0,high=true,stun=0,impact,reduce=false,
+      active=false,late=false,fakeDip=0,breakPose=0,line='cross',passed=false,aimY,cinematic=false}={}){
     // The back hits the floor 90% through the 800 ms fall, then settles.
     // Keep that timing with reduced motion, but omit the rebound.
     if(down>0&&!reduce){
       const fall=Math.max(0,(down-.05)/.85)
       down=fall<1 ? fall*fall : 1-.038*sin(PI*Math.min(1,(fall-1)/.115))**2
     }else if(reduce)down=Math.min(1,down/.9)
-    const step=t*(swift?5.8:tank?3.5:4.35)+.8*id
-    const idle=(1-down)*(1-stun)*(1-strike)
-    const pull=wind*(1-strike)
+    const rush=line==='rush', sweep=line==='hook', rise=line==='upper'
+    const phase=hero&&late
+    const live=active||player
+    const stagger=breakPose*(1-down)
+    stun*=(1-stagger)*(1-down)
+    const step=t*(live?tempo:4.35)+.8*id
+    const posture=live?(1-down)*(1-stun)*(1-stagger):0
+    const idle=(1-down)*(1-stun)*(1-strike)*(1-stagger)*(reduce?.2:1)
+    // Both arms uncoil toward centre just before a feint changes side.
+    // The pause is in the knees and shoulder line, not a colour change.
+    const hitch=fakeDip*(1-strike)
+    const pull=wind*(1-strike)*(1-hitch)
+    const float=posture*(1-strike)*(1-pull)
+    // In profile an elbow can mask contact entirely. The defender covers
+    // the other level while the near-side arm falls away from the blow.
+    const exposed=cinematic?(1-down)*(1-stagger):0
+    const headShot=impact?.high??!high
+    const miss=passed?strike*(reduce?.36:1):0
+    const turn=sweep?.82:rise?.46:rush?.36:.66
+    const coil=sweep?.67:rise?.43:rush?.32:ghost?.67:.48
+    const bend=rise?.19:rush?.156:sweep?.076:.052
+    const lunge=rush?.363:rise?.263:sweep?.19:.256
+    const wide=sweep?.346:rise?.213:rush?.128:.23
+    const guardTilt=mantis?.22:tank?-.1:ghost?.14:ox?.195:phase?.23:0
+    const switchStep=phase?sin(step*2.13):ghost?sin(step*.82):0
     busyHand=pull>.18||strike>.05?side:0
     const blocked=impact?.kind==='block'&&!impact.ko
     const face=impact?.high??true, hand=impact?.hand??-side
@@ -464,77 +534,110 @@ export function createBoxer(id=0) {
     const twist=-hand*(hook?1.55:upper?.62:1)
     const flare=(reduce?.22:1)*(impact?Math.max(0,1-age/.105):hit)
     const heatHit=blocked?0:flare*Math.min(1.12,.18+.82*strength)
-    const sway=(swift?.082:tank?.029:.053)*sin(step)*idle
-    const bob=(swift?.033:tank?.012:.021)*cos(step*2+.2)*idle
+    const sway=(live?weave:.053)*sin(step)*idle+.067*switchStep*float*(reduce?0:1)
+    const bob=(live?bounce:.021)*cos(step*2+.2)*idle
     // Allow for the depth of each model's backpack when lying on its back.
     const drop=(.69-.39*(build-1))*down
-    const shift=.11*side*pull-.15*side*strike+twist*core*(face?.113:.067)
-    const h=1+bob-.105*pull-.052*strike+core*(face?(upper?.059:.013):-.112)-.14*stun-drop
-    const stepZ=.22*strike-.096*pull-core*(face?.152:.228)-.035*deflect-.39*down
+    const shift=side*((ghost?.287:ox?.196:.136)*pull-(sweep?.231:.137)*strike-.19*stagger-.135*miss)+twist*core*(face?.113:.067)
+    const h=1+bob-(squat+(phase?.062:0))*posture-bend*pull-.079*hitch-(high?(rise?-.041:.029):.111)*strike
+      +core*(face?(upper?.059:.013):-.112)-.14*stun-.191*stagger-.076*miss-drop
+    const stepZ=(lunge+(phase?.061:0))*strike+.103*miss-(tank?.168:.105)*pull-.128*hitch-.136*stagger
+      -core*(face?.152:.228)-.035*deflect-.39*down
     waist.position.set(sway+shift*.41,h,stepZ*.61)
-    waist.rotation.set(-down*.35,-.21+side*(.21*pull-.33*strike)+.085*twist*core,-.085*shift)
+    waist.rotation.set(-down*.35,-.21+side*(.43*coil*pull-.51*turn*strike)+.085*twist*core,-.085*shift-.098*side*stagger)
     waist.scale.set(build,1,build)
     trunk.position.copy(waist.position)
     trunk.position.y+=.15
-    trunk.rotation.set(.097+stun*.18+core*(face?-.302:.25)-1.78*down+strike*(high?.04:.24),
-      -.146*(1-strike)*(1-down)+.087*sin(step)*idle+side*(.55*pull-.72*strike)+twist*core*.17,
-      -.45*sway-shift*.75+stun*.075)
+    trunk.rotation.set(.097+pitch*posture+stun*.18+core*(face?-.302:.25)-1.78*down
+      +strike*(high?(rush?.122:rise?-.054:.022):.17)+.138*miss+.074*hitch-.186*stagger,
+      -.146*(1-strike)*(1-down)+.087*sin(step)*idle+side*(coil*pull-turn*strike-.18*stagger-.19*miss)+twist*core*.17,
+      -.45*sway-shift*.71+stun*.075+side*(.085*stagger+.051*miss))
     trunk.scale.set(build,1,build)
     function anchor(dst,x,y,z) {
       return dst.set(x*build,y,z*build).applyQuaternion(trunk.quaternion).add(trunk.position)
     }
-    anchor(head.position,0,1.021,.094)
-    head.rotation.set(.042+snap*(face?(upper?-.59:-.42):.365)-1.52*down+.375*stun+.023*cos(step*2)*idle,
-      -.068-.065*sin(step)*idle+side*(.11*pull-.169*strike)+twist*snap*(face?.43:.15),
-      -.1*sway+.23*stun-.196*twist*snap)
+    anchor(head.position,0,player?1.047:1.021,.094)
+    head.rotation.set(.042+snap*(face?(upper?-.59:-.42):.365)-1.52*down+.375*stun+.023*cos(step*2)*idle
+      +.094*hitch+.118*miss-.143*stagger+pitch*posture,
+      -.068-.065*sin(step)*idle+side*(.11*pull-.169*strike-.24*stagger)+twist*snap*(face?.43:.15),
+      -.1*sway+.23*stun-.196*twist*snap+.295*side*stagger)
     finish.emissive.setRGB(.122*heatHit+.035*pull,.038*heatHit,.014*heatHit)
     const local=face?visor:armor, remote=face?armor:visor
     local.emissive.setRGB(.76*heatHit+.035*pull,.31*heatHit,.076*heatHit)
     remote.emissive.copy(finish.emissive)
-    glow.color.setScalar(1-.86*down)
+    glow.color.setScalar((1-.86*down)*(1+(phase?.62:0)))
     for(const {s,shoulder,upper,fore,fist,thigh,shin,boot} of limbs) {
       const jab=side===s?strike:0,load=side===s?pull:0
-      const block=Math.max(0,guard)*(1-jab)
-      const low=Math.max(0,-guard)*(1-jab)
-      const heat=(.75+.16*sin(t*23))*load
+      const block=Math.max(0,guard)*(1-jab)*(1-stagger)
+      const low=Math.max(0,-guard)*(1-jab)*(1-stagger)
+      const heat=(.75+(reduce?0:.14*sin(t*11)))*load
       const catches=blocked&&s===guardHand(hand)
       const brace=catches?deflect:0, spark=catches?flare:0
       fist.children[0].material.emissive.setRGB(.108*heatHit+.69*heat+.081*spark,.03*heatHit+.068*heat+.41*spark,.012*heatHit+.008*heat+.63*spark)
       const right=swift?s===-1:s===1
-      const shoulderPos=anchor(shoulder.position,s*(swift?.526:.563),.651+.114*jab+.112*load,.02+.1*jab)
+      const lift=high?(sweep?.126:.149):-.089
+      const shoulderPos=anchor(shoulder.position,s*(swift?.526:.563),
+        .651+(player?-.066:rise?.04:.101)*jab+lift*load-.062*hitch-.036*stagger+(headShot?-.064:.045)*exposed,.02+.1*jab)
       shoulder.quaternion.copy(trunk.quaternion)
-      shoulder.rotateZ(s*(.065+.35*load+.15*jab))
+      shoulder.rotateZ(s*(.065+(sweep?.59:rise?-.12:.35)*load+.15*jab+.241*stagger))
       shoulder.scale.setScalar(build)
       const speed=step+(right?0:PI+.32)
-      const x=(right?.394:.42)*build-.113*block-.109*low+.452*load+arms*(face?.159:.057)+.231*stun+.041*sin(speed)*idle-.042*brace
-      const y=(right?.819:.751)+.128*block-.313*low+load*(high?.351:-.283)-arms*(face?.172:.116)-.413*stun+.049*sin(speed+.82)*idle+.041*brace
-      const z=(right?.636:.509)+.071*block-.042*low-.332*load-.145*stun+.042*sin(speed)*idle-.1*brace
+      // The rear fist protects the opposite cheek during a swing. Open
+      // both arms on a break so the core and face stay available to hit.
+      const cover=side===s?0:(pull*.67+strike)*(1-stagger)
+      const stanceHeight=mantis?(right?.011:-.059):tank?-.005:ghost?s*.063*switchStep:ox?-.039:phase?-.06:player?-.046:0
+      const x=(right?.394:.42)*build-.113*block-.109*low+wide*load+arms*(face?.159:.057)+.231*stun
+        +.041*sin(speed)*idle-.042*brace+(spread+(phase?.049:0))*float-.077*cover+.319*stagger
+        +(mantis||tank?.074:.029)*block+.174*exposed
+      const y=(right?.819:.751)+.128*block-.313*low+load*(high?(rise?-.15:.342):-.239)-arms*(face?.172:.116)
+        -.413*stun+.049*sin(speed+.82)*idle+.041*brace+stanceHeight*float+(player?(high?-.161:.042):.105)*cover
+        -.077*hitch-(side===s?.436:.22)*stagger+(headShot?-.276:.154)*exposed
+      const z=(right?.636:.509)+.071*block-.042*low-(rush?.174:.319)*load-.145*stun+.042*sin(speed)*idle
+        -.1*brace+(player?-.104:.081)*cover-(side===s?.03:.197)*stagger+float*(mantis&&right?.1:ghost?.105*switchStep*s:0)
+        -(headShot?.491:.261)*exposed
+      fist.rotation.set(-.24+(rise?1.144:1.69)*jab+.16*block+(rise?-.52:.54)*load+.64*down-.18*brace-.39*stagger,
+        s*(.18-.32*block-.23*jab+.27*load+guardTilt*float),
+        s*(.272+.37*low-.51*load+(sweep?.54:-.36)*jab-.615*stun-.81*down-.91*stagger+guardTilt*float))
+      fist.scale.setScalar(build*(.95+.06*jab)*(player?1.09:1))
       fist.position.set(waist.position.x+s*x,h+y,stepZ+z)
-        .lerp(p.set(s*.063,high?1.91:1.35,1.649),jab)
-        .lerp(p.set(s*1.15,.35*build,-.74),down)
-      fist.rotation.set(-.24+1.69*jab+.16*block+.54*load+.64*down-.18*brace,
-        s*(.18-.32*block-.23*jab+.27*load),s*(.272+.37*low-.51*load-.36*jab-.615*stun-.81*down))
-      fist.scale.setScalar(build*(.95+.06*jab))
+      const arc=4*jab*(1-jab)
+      if(jab>0){
+        // Aim the striking surface, rather than the centre of the glove.
+        // A hook sweeps laterally, an uppercut comes from below, and a
+        // rush gains reach from foot and shoulder extension.
+        d.set(0,.256,-.021).multiply(fist.scale).applyQuaternion(fist.quaternion)
+        const goal=player?(aimY??(high?2.09:1.39)):(high?1.846:1.374)
+        p.set(s*(.054+.162*miss),goal,player?1.64:1.897+.183*miss)
+        fist.position.lerp(p.sub(d),jab)
+        fist.position.x+=s*(sweep?.369:rise?.062:rush?.029:.076)*arc
+        fist.position.y+=(rise?-.31:sweep?.12:rush?-.082:.036)*arc
+        fist.position.z+=(rise?.114:sweep?.157:.053)*arc
+      }
+      fist.position.lerp(p.set(s*1.15,(player?.38:.35)*build,-.74),down)
       wrist.set(0,-.25*build,0).applyQuaternion(fist.quaternion).add(fist.position)
-      elbow.set(waist.position.x+s*(.642*build+.141*load+.17*stun-.11*block-.156*low),h+.27+load*(high?.214:-.054)+.076*block-.182*stun-.17*low,
-        stepZ+(right?.237:.103)-.227*load)
-        .lerp(p.lerpVectors(shoulderPos,wrist,.51).add(d.set(.142*s,.003,-.058)),jab)
+      elbow.set(waist.position.x+s*(.642*build+(sweep?.257:.141)*load+.17*stun-.11*block-.156*low+.21*stagger),
+        h+.27+load*(sweep?.385:high?.214:-.054)+.076*block-.182*stun-.17*low-.162*stagger+(headShot?-.061:.286)*exposed,
+        stepZ+(right?.237:.103)-.227*load-.301*exposed)
+        .lerp(p.lerpVectors(shoulderPos,wrist,.51).add(d.set((sweep?.328:.142)*s,rise?-.259:.003,-.058)),jab)
         .lerp(p.set(s*.818,.223,-.88),down)
       bone(upper,shoulderPos,elbow)
       bone(fore,wrist,elbow)
       hip.set(s*.173*build,-.044,.018).applyQuaternion(waist.quaternion).add(waist.position)
-      boot.position.set(s*.351*build,0,right?.282:-.317)
-      boot.rotation.set(0,right?.079:-.58,0)
+      const toe=posture*(reduce?0:1)*Math.max(0,sin(speed+.7))**3
+      const drive=side===s?strike:0
+      boot.position.set(s*(live?stance:.351)*build+s*.054*toe,(mantis?.046:.018)*toe,
+        (right?.282:-.317)+(rush?.236:.107)*drive+.066*toe+(side===s?.109:-.069)*stagger)
+      boot.rotation.set(0,(right?.079:-.58)-s*.19*drive,0)
       ankle.copy(boot.position)
       ankle.y+=.16
       knee.lerpVectors(ankle,hip,.51)
       knee.x+=s*(.074+.053*pull+.039*stun)
-      knee.z+=(right?.214:.161)+.053*pull+.033*stun-.055*down
-      knee.y+=.35*down
+      knee.z+=(right?.214:.161)+.053*pull+.033*stun-.055*down+.168*stagger+.055*hitch+.071*posture*squat
+      knee.y+=.35*down-(side===s?.194:.036)*stagger
       bone(thigh,hip,knee)
       bone(shin,knee,ankle)
     }
   }
   pose(0)
-  return {root,pose,target}
+  return {root,pose,target,knuckles}
 }
