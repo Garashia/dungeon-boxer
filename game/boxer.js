@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {buildViper} from './viper.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 // Paint, midtone, shadow, trim, optical sensors, glove shell, build.
@@ -9,6 +10,7 @@ const liveries = [
   [0x12c9a5,0x098f87,0x133b40,0xc3fe56,0xbbff33,0x0c9e98,.91],
   [0xf12d23,0xb71418,0x66131d,0xffe0a4,0xffb917,0xef2f21,1.06],
   [0xf5ad40,0xb46724,0x733228,0xfff0a6,0xfd3891,0x2b2941,1.1],
+  [0xde1764,0x93134e,0x380e35,0xffca60,0xff44bd,0xcb135b,.89],
   [0xf2ede4,0x344057,0x17243e,0xffc025,0x21edff,0xd70930,.98]
 ]
 // Idle rhythms and stances. The lead foot, guard and shoulders share a
@@ -21,6 +23,7 @@ const stances=[
   [4.92,.146,.029,.367,.038,.026, .021], // Veil Ghost
   [3.78,.075,.029,.391,.097,.096, .043], // Red Ox
   [3.24,.046,.018,.368,.012,  0, -.008], // Crown Zero
+  [3.78,.101,.016,.322,.016,-.025,.03], // Velvet Viper
   [5.15,.059,.031,.35, .046,.03,  .007]  // Player
 ]
 const voidBlack=0x080c19, black=0x131b2b, graphite=0x222c40,
@@ -63,7 +66,7 @@ function mould(rows,n=20,p=.68) {
 export function createBoxer(id=0) {
   const [paint,mid,shade,trim,eye,glove,build]=liveries[id]||liveries[0]
   const hero=id===5, tank=id===2, swift=id===1||id===3
-  const mantis=id===1, ghost=id===3, ox=id===4, player=id===6
+  const mantis=id===1, ghost=id===3, ox=id===4, viper=id===6, player=id===7
   const [tempo,weave,bounce,stance,squat,pitch,spread]=stances[id]||stances[0]
   const root=new T.Group()
   const finish=new T.MeshPhongMaterial({vertexColors:true,shininess:31,specular:0x384456})
@@ -134,6 +137,227 @@ export function createBoxer(id=0) {
       }
     }
   }
+  const kit={paint,mid,shade,trim,eye,glove,id,joint,put,box,ell,cyl,plate,vent,bolt,serial}
+  const {waist,trunk,head,limbs,crest}=viper?buildViper({...kit,mould}):
+    buildClassic({...kit,hero,tank,swift,ghost,player})
+  for (const [node,parts] of buckets) {
+    parts.forEach(({pos,norm,rgb,index},i)=>{
+      if(!pos.length)return
+      const g=new T.BufferGeometry()
+      g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+      g.setAttribute('normal',new T.Float32BufferAttribute(norm,3))
+      g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+      g.setIndex(index)
+      const mesh=new T.Mesh(g,i?glow:node.name.startsWith('Glove')?finish.clone():finish)
+      mesh.castShadow=!i
+      node.add(mesh)
+    })
+  }
+  if(crest)head.add(crest)
+  buckets.clear()
+  const visor=head.children[0].material=finish.clone()
+  const armor=trunk.children[0].material=finish.clone()
+
+  // Rig in root coordinates. Paired segments meet exactly at their anchors.
+  const d=V(),p=V(),knee=V(),ankle=V(),elbow=V(),wrist=V(),hip=V()
+  function bone(node,a,b) {
+    node.position.copy(a)
+    d.subVectors(b,a)
+    node.scale.set(build,2*d.length(),build)
+    node.quaternion.setFromUnitVectors(unitDown,d.normalize())
+  }
+  // The forward points on the visor, rib plate and glove move with the
+  // joints. Keep coordinates local to root, including for a rotated boxer.
+  let busyHand=0
+  const guardHand=hand=>hand===busyHand?-hand:hand
+  function knuckles(hand,out=V()){
+    const fist=limbs[hand===1?1:0].fist
+    return out.set(0,.256,-.021).multiply(fist.scale).applyQuaternion(fist.quaternion).add(fist.position)
+  }
+  function target(high,hand,blocked,out=V()){
+    let joint
+    if(blocked){
+      joint=limbs[guardHand(hand)===1?1:0].fist
+      out.set(0,.064,viper?.221:.232)
+    }else if(high){
+      joint=head
+      out.set(hand*.075,-.076,viper?.193:tank||swift?.308:.277)
+    }else{
+      joint=trunk
+      out.set(hand*.071,.248,viper?.166:.248)
+    }
+    return out.multiply(joint.scale).applyQuaternion(joint.quaternion).add(joint.position)
+  }
+  function pose(t=0,{side=1,wind=0,strike=0,hit=0,down=0,guard=0,high=true,stun=0,impact,reduce=false,
+      active=false,late=false,fakeDip=0,breakPose=0,line='cross',passed=false,aimY,cinematic=false}={}){
+    // The back hits the floor 90% through the 800 ms fall, then settles.
+    // Keep that timing with reduced motion, but omit the rebound.
+    if(down>0&&!reduce){
+      const fall=Math.max(0,(down-.05)/.85)
+      down=fall<1 ? fall*fall : 1-.038*sin(PI*Math.min(1,(fall-1)/.115))**2
+    }else if(reduce)down=Math.min(1,down/.9)
+    const rush=line==='rush', sweep=line==='hook', rise=line==='upper'
+    const phase=hero&&late
+    const live=active||player||viper
+    const stagger=breakPose*(1-down)
+    stun*=(1-stagger)*(1-down)
+    const step=t*(live?tempo:4.35)+.8*(player?6:id)
+    const posture=live?(1-down)*(1-stun)*(1-stagger):0
+    const idle=(1-down)*(1-stun)*(1-strike)*(1-stagger)*(reduce?.2:1)
+    // Both arms uncoil toward centre just before a feint changes side.
+    // The pause is in the knees and shoulder line, not a colour change.
+    const hitch=fakeDip*(1-strike)
+    const pull=wind*(1-strike)*(1-hitch)
+    const float=posture*(1-strike)*(1-pull)
+    // In profile an elbow can mask contact entirely. The defender covers
+    // the other level while the near-side arm falls away from the blow.
+    const exposed=cinematic?(1-down)*(1-stagger):0
+    const headShot=impact?.high??!high
+    const miss=passed?strike*(reduce?.36:1):0
+    const turn=sweep?.82:rise?.46:rush?.36:.66
+    const coil=sweep?.67:rise?.43:rush?.32:ghost?.67:.48
+    const bend=rise?.19:rush?.156:sweep?.076:.052
+    const lunge=rush?.363:rise?.263:sweep?.19:.256
+    const wide=sweep?.346:rise?.213:rush?.128:.23
+    const guardTilt=viper?-.092:mantis?.22:tank?-.1:ghost?.14:ox?.195:phase?.23:0
+    const switchStep=phase?sin(step*2.13):ghost?sin(step*.82):0
+    busyHand=pull>.18||strike>.05?side:0
+    const blocked=impact?.kind==='block'&&!impact.ko
+    const face=impact?.high??true, hand=impact?.hand??-side
+    const hook=impact?.variant==='hook', upper=impact?.variant==='upper'
+    const age=(impact?.age??0)*(swift?1.1:tank?.9:1)*(impact?.ko?.58:1)
+    const strength=impact?.ko?1.28:(impact?.weight??1)
+    const weight=(reduce?.46:1)*(tank?.81:swift?1.05:1)*(1-down)*(1-.55*strike)
+    const push=blocked?0:weight*strength
+    const deflect=blocked?.58*weight*impulse(age,.036,.16,.44):0
+    // A head shot snaps the head before the shoulders follow. A body
+    // shot drives the pelvis back and folds the torso over the ribs.
+    const snap=push*(impact?impulse(age,face?.048:.102,.242,face?.24:.04):hit)
+    // A light jab mostly turns the helmet. The body and hanging arms start
+    // moving appreciably as punch weight rises.
+    const core=push*Math.min(1.1,.18+.95*strength)*(impact?impulse(age,face?.089:.058,.274,face?.07:.19):hit)
+    const arms=push*Math.min(1.1,strength)*(impact?impulse(age,.115,.286,.025):hit)
+    const twist=-hand*(hook?1.55:upper?.62:1)
+    const flare=(reduce?.22:1)*(impact?Math.max(0,1-age/.105):hit)
+    const heatHit=blocked?0:flare*Math.min(1.12,.18+.82*strength)
+    const sway=(live?weave:.053)*sin(step)*idle+.067*switchStep*float*(reduce?0:1)
+    const bob=(live?bounce:.021)*cos(step*2+.2)*idle
+    // Allow for the depth of each model's backpack when lying on its back.
+    const drop=(viper?.674:.69-.39*(build-1))*down
+    const shift=side*((ghost?.287:ox?.196:.136)*pull-(sweep?.231:.137)*strike-.19*stagger-.135*miss)+twist*core*(face?.113:.067)
+    const viperLift=viper?.133*(1-down):0
+    const poise=viper?float*idle:0
+    const h=1+viperLift+bob-(squat+(phase?.062:0))*posture-bend*pull-.079*hitch-(high?(rise?-.041:.029):.111)*strike
+      +core*(face?(upper?.059:.013):-.112)-.14*stun-.191*stagger-.076*miss-drop
+    const stepZ=(lunge+(phase?.061:0))*strike+.103*miss-(tank?.168:.105)*pull-.128*hitch-.136*stagger
+      -core*(face?.152:.228)-.035*deflect-.39*down
+    waist.position.set(sway+shift*.41,h,stepZ*.61)
+    waist.rotation.set(-down*.35,-.21-.16*poise+side*(.43*coil*pull-.51*turn*strike)+.085*twist*core,-.085*shift-.098*side*stagger+poise*(.092*sin(step-.32)-.059))
+    waist.scale.set(build,1,build)
+    trunk.position.copy(waist.position)
+    trunk.position.y+=.15-viperLift*.54
+    trunk.rotation.set(.097+pitch*posture+stun*.18+core*(face?-.302:.25)-1.78*down
+      +strike*(high?(rush?.122:rise?-.054:.022):.17)+.138*miss+.074*hitch-.186*stagger,
+      -.146*(1-strike)*(1-down)+.087*sin(step)*idle+side*(coil*pull-turn*strike-.18*stagger-.19*miss)+twist*core*.17,
+      -.45*sway-.085*poise*sin(step-.32)-shift*.71+stun*.075+side*(.085*stagger+.051*miss))
+    trunk.scale.set(build,1,build)
+    function anchor(dst,x,y,z) {
+      return dst.set(x*build,y,z*build).applyQuaternion(trunk.quaternion).add(trunk.position)
+    }
+    anchor(head.position,0,viper?.975:player?1.047:1.021,viper?.045:.094)
+    head.rotation.set(.042+snap*(face?(upper?-.59:-.42):.365)-1.52*down+.375*stun+.023*cos(step*2)*idle
+      +.094*hitch+.118*miss-.143*stagger+pitch*posture,
+      -.068-.065*sin(step)*idle+side*(.11*pull-.169*strike-.24*stagger)+twist*snap*(face?.43:.15),
+      -.1*sway+poise*(.089+.056*sin(step+.86))+.23*stun-.196*twist*snap+.295*side*stagger)
+    if(crest){
+      // The counterweighted fan trails the head and folds sideways on a fall.
+      crest.rotation.set(.09*sin(step-.93)*poise+.19*pull-.16*strike-.24*snap,
+        .087*sin(step-.6)*poise+.19*side*pull-.35*side*strike+.34*twist*snap-.56*down,
+        -.123*cos(step-.57)*poise-.095*side*pull+.2*side*strike+.19*twist*snap)
+    }
+    finish.emissive.setRGB(.122*heatHit+.035*pull,.038*heatHit,.014*heatHit)
+    const local=face?visor:armor, remote=face?armor:visor
+    local.emissive.setRGB(.76*heatHit+.035*pull,.31*heatHit,.076*heatHit)
+    remote.emissive.copy(finish.emissive)
+    glow.color.setScalar((1-.86*down)*(1+(phase?.62:0)))
+    for(const {s,shoulder,upper,fore,fist,thigh,shin,boot} of limbs) {
+      const jab=side===s?strike:0,load=side===s?pull:0
+      const block=Math.max(0,guard)*(1-jab)*(1-stagger)
+      const low=Math.max(0,-guard)*(1-jab)*(1-stagger)
+      const heat=(.75+(reduce?0:.14*sin(t*11)))*load
+      const catches=blocked&&s===guardHand(hand)
+      const brace=catches?deflect:0, spark=catches?flare:0
+      fist.children[0].material.emissive.setRGB(.108*heatHit+.69*heat+.081*spark,.03*heatHit+.068*heat+.41*spark,.012*heatHit+.008*heat+.63*spark)
+      const right=swift||viper?s===-1:s===1
+      const lift=high?(sweep?.126:.149):-.089
+      const shoulderPos=anchor(shoulder.position,s*(viper?.398:swift?.526:.563),
+        (viper?.647:.651)+(player?-.066:rise?.04:.101)*jab+lift*load-.062*hitch-.036*stagger+(headShot?-.064:.045)*exposed,.02+.1*jab)
+      shoulder.quaternion.copy(trunk.quaternion)
+      shoulder.rotateZ(s*(.065+(sweep?.59:rise?-.12:.35)*load+.15*jab+.241*stagger))
+      shoulder.scale.setScalar(build)
+      const speed=step+(right?0:PI+.32)
+      // The rear fist protects the opposite cheek during a swing. Open
+      // both arms on a break so the core and face stay available to hit.
+      const cover=side===s?0:(pull*.67+strike)*(1-stagger)
+      const stanceHeight=viper?(right?-.041:-.154):mantis?(right?.011:-.059):tank?-.005:ghost?s*.063*switchStep:ox?-.039:phase?-.06:player?-.046:0
+      const x=(right?.394:.42)*build-.113*block-.109*low+wide*load+arms*(face?.159:.057)+.231*stun
+        +.041*sin(speed)*idle-.042*brace+(spread+(phase?.049:0))*float-.077*cover+.319*stagger
+        +(mantis||tank?.074:.029)*block+.174*exposed
+      const y=(right?.819:.751)-viperLift*.82+.128*block-.313*low+load*(high?(rise?-.15:.342):-.239)-arms*(face?.172:.116)
+        -.413*stun+.049*sin(speed+.82)*idle+.041*brace+stanceHeight*float+(player?(high?-.161:.042):.105)*cover
+        -.077*hitch-(side===s?.436:.22)*stagger+(headShot?-.276:.154)*exposed
+      const z=(right?.636:.509)-(viper?.058:0)+.071*block-.042*low-(rush?.174:.319)*load-.145*stun+.042*sin(speed)*idle
+        -.1*brace+(player?-.104:.081)*cover-(side===s?.03:.197)*stagger+float*(mantis&&right?.1:ghost?.105*switchStep*s:0)
+        -(headShot?.491:.261)*exposed
+      fist.rotation.set(-.24+(rise?1.144:1.69)*jab+.16*block+(rise?-.52:.54)*load+.64*down-.18*brace-.39*stagger,
+        s*(.18-.32*block-.23*jab+.27*load+guardTilt*float),
+        s*(.272+.37*low-.51*load+(sweep?.54:-.36)*jab-.615*stun-.81*down-.91*stagger+guardTilt*float))
+      fist.scale.setScalar(build*(.95+.06*jab)*(player?1.09:1))
+      fist.position.set(waist.position.x+s*x,h+y,stepZ+z)
+      const arc=4*jab*(1-jab)
+      if(jab>0){
+        // Aim the striking surface, rather than the centre of the glove.
+        // A hook sweeps laterally, an uppercut comes from below, and a
+        // rush gains reach from foot and shoulder extension.
+        d.set(0,.256,-.021).multiply(fist.scale).applyQuaternion(fist.quaternion)
+        const goal=player?(aimY??(high?2.09:1.39)):(high?1.846:1.374)
+        p.set(s*(.054+.162*miss),goal,player?1.64:1.897+.183*miss)
+        fist.position.lerp(p.sub(d),jab)
+        fist.position.x+=s*(sweep?.369:rise?.062:rush?.029:.076)*arc
+        fist.position.y+=(rise?-.31:sweep?.12:rush?-.082:.036)*arc
+        fist.position.z+=(rise?.114:sweep?.157:.053)*arc
+      }
+      fist.position.lerp(p.set(s*1.15,(player?.38:.35)*build,-.74),down)
+      wrist.set(0,-.25*build,0).applyQuaternion(fist.quaternion).add(fist.position)
+      elbow.set(waist.position.x+s*((viper?.484:.642)*build+(sweep?.257:.141)*load+.17*stun-.11*block-.156*low+.21*stagger),
+        h+.27-viperLift*.72+load*(sweep?.385:high?.214:-.054)+.076*block-.182*stun-.17*low-.162*stagger+(headShot?-.061:.286)*exposed,
+        stepZ+(right?.237:.103)-.227*load-.301*exposed)
+        .lerp(p.lerpVectors(shoulderPos,wrist,.51).add(d.set((sweep?.328:.142)*s,rise?-.259:.003,-.058)),jab)
+        .lerp(p.set(s*.818,.223,-.88),down)
+      bone(upper,shoulderPos,elbow)
+      bone(fore,wrist,elbow)
+      hip.set(s*(viper?.169:.173)*build,-.044,.018).applyQuaternion(waist.quaternion).add(waist.position)
+      const toe=posture*(reduce?0:1)*Math.max(0,sin(speed+.7))**3
+      const drive=side===s?strike:0
+      boot.position.set(s*(live?stance:.351)*build+s*.054*toe,(mantis?.046:.018)*toe,
+        (right?.282:-.317)+(rush?.236:.107)*drive+.066*toe+(side===s?.109:-.069)*stagger)
+      boot.rotation.set(0,(right?.079:-.58)-s*.19*drive,0)
+      ankle.copy(boot.position)
+      ankle.y+=viper?.184:.16
+      knee.lerpVectors(ankle,hip,.51)
+      knee.x+=s*((viper?.009:.074)+.053*pull+.039*stun)
+      knee.z+=(viper?(right?.152:.106):(right?.214:.161))+.053*pull+.033*stun-.055*down+.168*stagger+.055*hitch+.071*posture*squat
+      knee.y+=.35*down-(side===s?.194:.036)*stagger
+      bone(thigh,hip,knee)
+      bone(shin,knee,ankle)
+    }
+  }
+  pose(0)
+  return {root,pose,target,knuckles}
+}
+
+function buildClassic({paint,mid,shade,trim,eye,glove,id,joint,put,box,ell,cyl,plate,vent,bolt,serial,
+    hero,tank,swift,ghost,player}){
   const waist=joint('Hip')
   cyl(graphite,0,.055,0,.221,.205,.245)
   box(black,0,-.015,0,.515,.204,.35,.054)
@@ -435,209 +659,5 @@ export function createBoxer(id=0) {
     box(eye,0,.109,.314,.111,.011,.008)
     return {s,shoulder,upper,fore,fist,thigh,shin,boot}
   })
-  for (const [node,parts] of buckets) {
-    parts.forEach(({pos,norm,rgb,index},i)=>{
-      if(!pos.length)return
-      const g=new T.BufferGeometry()
-      g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-      g.setAttribute('normal',new T.Float32BufferAttribute(norm,3))
-      g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
-      g.setIndex(index)
-      const mesh=new T.Mesh(g,i?glow:node.name.startsWith('Glove')?finish.clone():finish)
-      mesh.castShadow=!i
-      node.add(mesh)
-    })
-  }
-  buckets.clear()
-  const visor=head.children[0].material=finish.clone()
-  const armor=trunk.children[0].material=finish.clone()
-
-  // Rig in root coordinates. Paired segments meet exactly at their anchors.
-  const d=V(),p=V(),knee=V(),ankle=V(),elbow=V(),wrist=V(),hip=V()
-  function bone(node,a,b) {
-    node.position.copy(a)
-    d.subVectors(b,a)
-    node.scale.set(build,2*d.length(),build)
-    node.quaternion.setFromUnitVectors(unitDown,d.normalize())
-  }
-  // The forward points on the visor, rib plate and glove move with the
-  // joints. Keep coordinates local to root, including for a rotated boxer.
-  let busyHand=0
-  const guardHand=hand=>hand===busyHand?-hand:hand
-  function knuckles(hand,out=V()){
-    const fist=limbs[hand===1?1:0].fist
-    return out.set(0,.256,-.021).multiply(fist.scale).applyQuaternion(fist.quaternion).add(fist.position)
-  }
-  function target(high,hand,blocked,out=V()){
-    let joint
-    if(blocked){
-      joint=limbs[guardHand(hand)===1?1:0].fist
-      out.set(0,.064,.232)
-    }else if(high){
-      joint=head
-      out.set(hand*.075,-.076,tank||swift?.308:.277)
-    }else{
-      joint=trunk
-      out.set(hand*.071,.248,.248)
-    }
-    return out.multiply(joint.scale).applyQuaternion(joint.quaternion).add(joint.position)
-  }
-  function pose(t=0,{side=1,wind=0,strike=0,hit=0,down=0,guard=0,high=true,stun=0,impact,reduce=false,
-      active=false,late=false,fakeDip=0,breakPose=0,line='cross',passed=false,aimY,cinematic=false}={}){
-    // The back hits the floor 90% through the 800 ms fall, then settles.
-    // Keep that timing with reduced motion, but omit the rebound.
-    if(down>0&&!reduce){
-      const fall=Math.max(0,(down-.05)/.85)
-      down=fall<1 ? fall*fall : 1-.038*sin(PI*Math.min(1,(fall-1)/.115))**2
-    }else if(reduce)down=Math.min(1,down/.9)
-    const rush=line==='rush', sweep=line==='hook', rise=line==='upper'
-    const phase=hero&&late
-    const live=active||player
-    const stagger=breakPose*(1-down)
-    stun*=(1-stagger)*(1-down)
-    const step=t*(live?tempo:4.35)+.8*id
-    const posture=live?(1-down)*(1-stun)*(1-stagger):0
-    const idle=(1-down)*(1-stun)*(1-strike)*(1-stagger)*(reduce?.2:1)
-    // Both arms uncoil toward centre just before a feint changes side.
-    // The pause is in the knees and shoulder line, not a colour change.
-    const hitch=fakeDip*(1-strike)
-    const pull=wind*(1-strike)*(1-hitch)
-    const float=posture*(1-strike)*(1-pull)
-    // In profile an elbow can mask contact entirely. The defender covers
-    // the other level while the near-side arm falls away from the blow.
-    const exposed=cinematic?(1-down)*(1-stagger):0
-    const headShot=impact?.high??!high
-    const miss=passed?strike*(reduce?.36:1):0
-    const turn=sweep?.82:rise?.46:rush?.36:.66
-    const coil=sweep?.67:rise?.43:rush?.32:ghost?.67:.48
-    const bend=rise?.19:rush?.156:sweep?.076:.052
-    const lunge=rush?.363:rise?.263:sweep?.19:.256
-    const wide=sweep?.346:rise?.213:rush?.128:.23
-    const guardTilt=mantis?.22:tank?-.1:ghost?.14:ox?.195:phase?.23:0
-    const switchStep=phase?sin(step*2.13):ghost?sin(step*.82):0
-    busyHand=pull>.18||strike>.05?side:0
-    const blocked=impact?.kind==='block'&&!impact.ko
-    const face=impact?.high??true, hand=impact?.hand??-side
-    const hook=impact?.variant==='hook', upper=impact?.variant==='upper'
-    const age=(impact?.age??0)*(swift?1.1:tank?.9:1)*(impact?.ko?.58:1)
-    const strength=impact?.ko?1.28:(impact?.weight??1)
-    const weight=(reduce?.46:1)*(tank?.81:swift?1.05:1)*(1-down)*(1-.55*strike)
-    const push=blocked?0:weight*strength
-    const deflect=blocked?.58*weight*impulse(age,.036,.16,.44):0
-    // A head shot snaps the head before the shoulders follow. A body
-    // shot drives the pelvis back and folds the torso over the ribs.
-    const snap=push*(impact?impulse(age,face?.048:.102,.242,face?.24:.04):hit)
-    // A light jab mostly turns the helmet. The body and hanging arms start
-    // moving appreciably as punch weight rises.
-    const core=push*Math.min(1.1,.18+.95*strength)*(impact?impulse(age,face?.089:.058,.274,face?.07:.19):hit)
-    const arms=push*Math.min(1.1,strength)*(impact?impulse(age,.115,.286,.025):hit)
-    const twist=-hand*(hook?1.55:upper?.62:1)
-    const flare=(reduce?.22:1)*(impact?Math.max(0,1-age/.105):hit)
-    const heatHit=blocked?0:flare*Math.min(1.12,.18+.82*strength)
-    const sway=(live?weave:.053)*sin(step)*idle+.067*switchStep*float*(reduce?0:1)
-    const bob=(live?bounce:.021)*cos(step*2+.2)*idle
-    // Allow for the depth of each model's backpack when lying on its back.
-    const drop=(.69-.39*(build-1))*down
-    const shift=side*((ghost?.287:ox?.196:.136)*pull-(sweep?.231:.137)*strike-.19*stagger-.135*miss)+twist*core*(face?.113:.067)
-    const h=1+bob-(squat+(phase?.062:0))*posture-bend*pull-.079*hitch-(high?(rise?-.041:.029):.111)*strike
-      +core*(face?(upper?.059:.013):-.112)-.14*stun-.191*stagger-.076*miss-drop
-    const stepZ=(lunge+(phase?.061:0))*strike+.103*miss-(tank?.168:.105)*pull-.128*hitch-.136*stagger
-      -core*(face?.152:.228)-.035*deflect-.39*down
-    waist.position.set(sway+shift*.41,h,stepZ*.61)
-    waist.rotation.set(-down*.35,-.21+side*(.43*coil*pull-.51*turn*strike)+.085*twist*core,-.085*shift-.098*side*stagger)
-    waist.scale.set(build,1,build)
-    trunk.position.copy(waist.position)
-    trunk.position.y+=.15
-    trunk.rotation.set(.097+pitch*posture+stun*.18+core*(face?-.302:.25)-1.78*down
-      +strike*(high?(rush?.122:rise?-.054:.022):.17)+.138*miss+.074*hitch-.186*stagger,
-      -.146*(1-strike)*(1-down)+.087*sin(step)*idle+side*(coil*pull-turn*strike-.18*stagger-.19*miss)+twist*core*.17,
-      -.45*sway-shift*.71+stun*.075+side*(.085*stagger+.051*miss))
-    trunk.scale.set(build,1,build)
-    function anchor(dst,x,y,z) {
-      return dst.set(x*build,y,z*build).applyQuaternion(trunk.quaternion).add(trunk.position)
-    }
-    anchor(head.position,0,player?1.047:1.021,.094)
-    head.rotation.set(.042+snap*(face?(upper?-.59:-.42):.365)-1.52*down+.375*stun+.023*cos(step*2)*idle
-      +.094*hitch+.118*miss-.143*stagger+pitch*posture,
-      -.068-.065*sin(step)*idle+side*(.11*pull-.169*strike-.24*stagger)+twist*snap*(face?.43:.15),
-      -.1*sway+.23*stun-.196*twist*snap+.295*side*stagger)
-    finish.emissive.setRGB(.122*heatHit+.035*pull,.038*heatHit,.014*heatHit)
-    const local=face?visor:armor, remote=face?armor:visor
-    local.emissive.setRGB(.76*heatHit+.035*pull,.31*heatHit,.076*heatHit)
-    remote.emissive.copy(finish.emissive)
-    glow.color.setScalar((1-.86*down)*(1+(phase?.62:0)))
-    for(const {s,shoulder,upper,fore,fist,thigh,shin,boot} of limbs) {
-      const jab=side===s?strike:0,load=side===s?pull:0
-      const block=Math.max(0,guard)*(1-jab)*(1-stagger)
-      const low=Math.max(0,-guard)*(1-jab)*(1-stagger)
-      const heat=(.75+(reduce?0:.14*sin(t*11)))*load
-      const catches=blocked&&s===guardHand(hand)
-      const brace=catches?deflect:0, spark=catches?flare:0
-      fist.children[0].material.emissive.setRGB(.108*heatHit+.69*heat+.081*spark,.03*heatHit+.068*heat+.41*spark,.012*heatHit+.008*heat+.63*spark)
-      const right=swift?s===-1:s===1
-      const lift=high?(sweep?.126:.149):-.089
-      const shoulderPos=anchor(shoulder.position,s*(swift?.526:.563),
-        .651+(player?-.066:rise?.04:.101)*jab+lift*load-.062*hitch-.036*stagger+(headShot?-.064:.045)*exposed,.02+.1*jab)
-      shoulder.quaternion.copy(trunk.quaternion)
-      shoulder.rotateZ(s*(.065+(sweep?.59:rise?-.12:.35)*load+.15*jab+.241*stagger))
-      shoulder.scale.setScalar(build)
-      const speed=step+(right?0:PI+.32)
-      // The rear fist protects the opposite cheek during a swing. Open
-      // both arms on a break so the core and face stay available to hit.
-      const cover=side===s?0:(pull*.67+strike)*(1-stagger)
-      const stanceHeight=mantis?(right?.011:-.059):tank?-.005:ghost?s*.063*switchStep:ox?-.039:phase?-.06:player?-.046:0
-      const x=(right?.394:.42)*build-.113*block-.109*low+wide*load+arms*(face?.159:.057)+.231*stun
-        +.041*sin(speed)*idle-.042*brace+(spread+(phase?.049:0))*float-.077*cover+.319*stagger
-        +(mantis||tank?.074:.029)*block+.174*exposed
-      const y=(right?.819:.751)+.128*block-.313*low+load*(high?(rise?-.15:.342):-.239)-arms*(face?.172:.116)
-        -.413*stun+.049*sin(speed+.82)*idle+.041*brace+stanceHeight*float+(player?(high?-.161:.042):.105)*cover
-        -.077*hitch-(side===s?.436:.22)*stagger+(headShot?-.276:.154)*exposed
-      const z=(right?.636:.509)+.071*block-.042*low-(rush?.174:.319)*load-.145*stun+.042*sin(speed)*idle
-        -.1*brace+(player?-.104:.081)*cover-(side===s?.03:.197)*stagger+float*(mantis&&right?.1:ghost?.105*switchStep*s:0)
-        -(headShot?.491:.261)*exposed
-      fist.rotation.set(-.24+(rise?1.144:1.69)*jab+.16*block+(rise?-.52:.54)*load+.64*down-.18*brace-.39*stagger,
-        s*(.18-.32*block-.23*jab+.27*load+guardTilt*float),
-        s*(.272+.37*low-.51*load+(sweep?.54:-.36)*jab-.615*stun-.81*down-.91*stagger+guardTilt*float))
-      fist.scale.setScalar(build*(.95+.06*jab)*(player?1.09:1))
-      fist.position.set(waist.position.x+s*x,h+y,stepZ+z)
-      const arc=4*jab*(1-jab)
-      if(jab>0){
-        // Aim the striking surface, rather than the centre of the glove.
-        // A hook sweeps laterally, an uppercut comes from below, and a
-        // rush gains reach from foot and shoulder extension.
-        d.set(0,.256,-.021).multiply(fist.scale).applyQuaternion(fist.quaternion)
-        const goal=player?(aimY??(high?2.09:1.39)):(high?1.846:1.374)
-        p.set(s*(.054+.162*miss),goal,player?1.64:1.897+.183*miss)
-        fist.position.lerp(p.sub(d),jab)
-        fist.position.x+=s*(sweep?.369:rise?.062:rush?.029:.076)*arc
-        fist.position.y+=(rise?-.31:sweep?.12:rush?-.082:.036)*arc
-        fist.position.z+=(rise?.114:sweep?.157:.053)*arc
-      }
-      fist.position.lerp(p.set(s*1.15,(player?.38:.35)*build,-.74),down)
-      wrist.set(0,-.25*build,0).applyQuaternion(fist.quaternion).add(fist.position)
-      elbow.set(waist.position.x+s*(.642*build+(sweep?.257:.141)*load+.17*stun-.11*block-.156*low+.21*stagger),
-        h+.27+load*(sweep?.385:high?.214:-.054)+.076*block-.182*stun-.17*low-.162*stagger+(headShot?-.061:.286)*exposed,
-        stepZ+(right?.237:.103)-.227*load-.301*exposed)
-        .lerp(p.lerpVectors(shoulderPos,wrist,.51).add(d.set((sweep?.328:.142)*s,rise?-.259:.003,-.058)),jab)
-        .lerp(p.set(s*.818,.223,-.88),down)
-      bone(upper,shoulderPos,elbow)
-      bone(fore,wrist,elbow)
-      hip.set(s*.173*build,-.044,.018).applyQuaternion(waist.quaternion).add(waist.position)
-      const toe=posture*(reduce?0:1)*Math.max(0,sin(speed+.7))**3
-      const drive=side===s?strike:0
-      boot.position.set(s*(live?stance:.351)*build+s*.054*toe,(mantis?.046:.018)*toe,
-        (right?.282:-.317)+(rush?.236:.107)*drive+.066*toe+(side===s?.109:-.069)*stagger)
-      boot.rotation.set(0,(right?.079:-.58)-s*.19*drive,0)
-      ankle.copy(boot.position)
-      ankle.y+=.16
-      knee.lerpVectors(ankle,hip,.51)
-      knee.x+=s*(.074+.053*pull+.039*stun)
-      knee.z+=(right?.214:.161)+.053*pull+.033*stun-.055*down+.168*stagger+.055*hitch+.071*posture*squat
-      knee.y+=.35*down-(side===s?.194:.036)*stagger
-      bone(thigh,hip,knee)
-      bone(shin,knee,ankle)
-    }
-  }
-  pose(0)
-  return {root,pose,target,knuckles}
+  return {waist,trunk,head,limbs}
 }

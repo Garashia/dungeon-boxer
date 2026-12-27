@@ -18,7 +18,7 @@ export function createRingside(renderer,fx,lights,shadow){
  lights(stage)
  const key=new T.PointLight(0xffa347,0,4)
  stage.add(key)
- const player=createBoxer(6),opponents=new Map()
+ const player=createBoxer(7),opponents=new Map()
  const floor=new T.PlaneGeometry(2.14,1.39)
  const foot=()=>{
   const m=new T.Mesh(floor,shadow)
@@ -39,8 +39,30 @@ export function createRingside(renderer,fx,lights,shadow){
   stage.add(rival.root)
   rival.root.rotation.y=-PI/2
  }
+ // The field notes reuse the arena, camera and opponent rigs.
+ function inspect(id,yaw,close,aspect,t,floor,reduce){
+  prepare(id)
+  player.root.visible=left.visible=false
+  key.intensity=0
+  arena.update(t,floor,.12)
+  rival.root.position.set(0,0,0)
+  rival.root.rotation.y=yaw
+  rival.pose(t,{guard:0,reduce})
+  right.position.set(0,.006,0)
+  const dist=close?2.45:3.6
+  const height=close?max(1.98,1.39/aspect):max(3.93,2.48/aspect)
+  camera.aspect=aspect
+  camera.fov=2*Math.atan(height/(dist*2))*180/PI
+  camera.updateProjectionMatrix()
+  camera.position.set(0,close?1.98:1.48,dist)
+  camera.lookAt(0,close?1.86:1.32,0)
+  fx.draw(camera,null,null,null,0)
+  renderer.clear();renderer.render(stage,camera);renderer.render(flush,camera)
+ }
  function draw(b,q,aspect,t,floor){
   prepare(b.id)
+  player.root.visible=left.visible=true
+  rival.root.rotation.y=-PI/2
   const pre=b.punch&&!b.punch.done
   const move=pre?b.punch:b.impact
   const {hand,high,tech,ko,force}=move,rising=tech==='rising'||move.variant==='upper'
@@ -99,5 +121,5 @@ export function createRingside(renderer,fx,lights,shadow){
   renderer.clear();renderer.render(stage,camera)
   renderer.render(flush,camera)
  }
- return {draw,prepare}
+ return {draw,prepare,inspect}
 }

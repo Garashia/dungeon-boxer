@@ -81,8 +81,65 @@ function panels({c,rect,glow,print,rand},wall,floor,n,type){
  for(let i=0;i<a.length;i+=4){let k=(rand()-.5)*14;a[i]+=k;a[i+1]+=k;a[i+2]+=k}
  c.putImageData(data,0,0)
 }
+// The inset stairways face a solid wall. The centre of the grid square stays
+// clear, so a player can cross or turn on the landing before opting to travel.
+function wayfinding({c,rect,glow,print},color,destination,up){
+ c.scale(1,1.6)
+ rect('#060f1e',0,0,512,320)
+ for(let i=0;i<320;i+=6)rect('#193849',0,i,512,1)
+ for(const x of [88,424])glow(x,168,142,220,color,.24)
+ for(const y of [10,304]){
+  rect(color,11,y,490,5)
+  rect('#e2fdff',57,y,138,5)
+  rect('#e2fdff',321,y,135,5)
+ }
+ for(const x of [12,495])for(const y of [18,252])rect(color,x,y,5,52)
+ // Keep the destination centred. A portrait camera standing on the tile
+ // can see only the middle third of the sign.
+ for(const x of [84,428]){
+  c.save();c.translate(x,160);c.scale(.74,up?-1:1)
+  for(let y of [-94,8]){
+   c.beginPath();c.moveTo(-71,y);c.lineTo(0,y+49);c.lineTo(71,y)
+   c.lineTo(71,y+48);c.lineTo(0,y+97);c.lineTo(-71,y+48)
+   c.fillStyle=color;c.fill()
+  }
+  c.restore()
+ }
+ c.textAlign='center'
+ print(destination,253,196,destination==='EXIT'?111:134,'#f1fcff','Race')
+ print(destination==='EXIT'?'C O R E':up?'U P':'D O W N',256,261,48,color,'Tech')
+ for(let i=-3;i<=3;i++)rect(Math.abs(i)<2?color:'#31536b',246+i*28,48,20,8)
+}
+
+function warningPad({c,rect,glow},color){
+ c.translate(256,256)
+ glow(0,0,252,252,color,.54)
+ c.lineWidth=5
+ for(let i=0;i<4;i++){
+  c.rotate(q)
+  rect(color,-168,-233,336,24)
+  rect('#ffe6ff',-160,-226,320,8)
+  rect('#251331',-159,-205,318,29)
+  c.save();c.transform(1,0,-.45,1,-90,0)
+  for(let j=0;j<10;j++)rect(color,30*j-143,-202,15,23)
+  c.restore()
+  c.beginPath();c.moveTo(-166,-220);c.lineTo(-220,-166);c.lineTo(-220,-128)
+  c.lineTo(-128,-220);c.fillStyle='#ffe0ff';c.fill()
+  c.beginPath();c.moveTo(0,-92);c.lineTo(47,-149);c.lineTo(0,-131);c.lineTo(-47,-149)
+  c.fillStyle='#ffe2ff';c.fill()
+  c.beginPath();c.arc(0,0,150,.38,q-.38);c.strokeStyle=color;c.stroke()
+ }
+ c.rotate(q/2)
+ for(let i=0;i<3;i++){
+  c.fillStyle=[color,'#1f0d36',color][i]
+  const w=[66,54,18][i]
+  c.fillRect(-w,-w,w*2,w*2)
+ }
+}
+
 export function createStation(index){
  const floor=floors[index], root=new T.Group(),items=[],all=[],mats=new Map()
+ const width=floor.map[0].length
  const basic=(c,lit=false)=>{
   if(typeof c==='object') return c
   let key=c+':'+lit
@@ -102,14 +159,18 @@ export function createStation(index){
  const banks=new Map(), dummy=new T.Object3D(),base=new T.Object3D()
  const mesh=(geo,c,x,y,z,w,h,d,rx=0,ry=0,rz=0,lit=false)=>{
   const mat=basic(c,lit);let key=geo.id+','+mat.id
-  if(!banks.has(key))banks.set(key,{geo,mat,list:[]})
+  if(!banks.has(key))banks.set(key,{geo,mat,byTile:new Map(),count:0})
+  const batch=banks.get(key)
+  if(!batch.byTile.has(cell))batch.byTile.set(cell,[])
   dummy.position.set(x,y,z);dummy.rotation.set(rx,ry,rz);dummy.scale.set(w,h,d);dummy.updateMatrix()
-  banks.get(key).list.push({key:Math.round(base.position.x/step)+11*Math.round(base.position.z/step),matrix:new T.Matrix4().multiplyMatrices(base.matrix,dummy.matrix)})
+  batch.byTile.get(cell).push(new T.Matrix4().multiplyMatrices(base.matrix,dummy.matrix))
+  batch.count++
  }
  const box=(...args)=>mesh(geometry,...args), sticker=(c,x,y,z,w,h,a=0,b=0,r=0)=>mesh(plane,c,x,y,z,w,h,1,a,b,r,true)
  const lit=(c,x,y,z,w,h,d,r=0)=>mesh(geometry,c,x,y,z,w,h,d,0,0,r,true)
  const tube=(c,x,y,z,r,len,a=0,b=0)=>mesh(pipe,c,x,y,z,r,len,r,a,0,b)
- const tile=(x,y,d=0)=>{base.position.set(x*step,0,y*step);base.rotation.y=-d*q;base.updateMatrix()}
+ let cell
+ const tile=(x,y,d=0)=>{cell=x+width*y;base.position.set(x*step,0,y*step);base.rotation.y=-d*q;base.updateMatrix()}
  let dark='#101628',mid='#29364c',trim='#53667a',edge='#3a5064',iron='#172337'
  function wall(which){
   sticker(sides[which],0,2.2,-2.401,4.81,4.42)
@@ -149,8 +210,8 @@ export function createStation(index){
   sticker(belt,0,.31,-1.68,2.86,.13)
   box(dark,0,.07,-1.78,3.6,.12,.42)
  }
- function deck(side){
-  sticker(ground,0,0,0,4.808,4.808,-q,0,side*q)
+ function deck(side,stairs){
+  if(!stairs)sticker(ground,0,0,0,4.808,4.808,-q,0,side*q)
   box(dark,0,4.49,0,4.82,.16,4.82)
   box(iron,0,4.34,0,2.22,.19,4.72)
   for(let s of [-1,1]){
@@ -168,8 +229,68 @@ export function createStation(index){
   for(let z of [-2.23,2.23])box(mid,0,4.04,z,3.65,.19,.25)
  }
  const walkable=(x,y)=>floor.map[y]?.[x]&&floor.map[y][x]!=='#'
+ function landing(up,exit,faces,x,y){
+  const color=exit?'#ffce51':up?'#63ffb5':'#70f5ff'
+  const light=shine(color,.44)
+  const panel=skin(paint(512,o=>wayfinding(o,color,exit?'EXIT':'B'+(up?index:index+2)+'F',up)))
+  tile(x,y,faces[0]??0)
+  // Rising steps meet the wall. Descending stairs continue into a shallow
+  // recessed channel with illuminated tread tops visible at a grazing angle.
+  const stride=up?.34:.54, lip=5*stride-1.6, channel=2.4+lip
+  sticker(ground,0,0,(2.4+lip)*.5,4.805,2.405-lip,-q)
+  box(dark,0,-.35,lip-channel*.5,2.64,.11,channel)
+  for(let s of [-1,1]){
+   box(iron,s*1.85,-.24,lip-channel*.5,1.105,.48,channel+.01)
+   box(trim,s*1.38,.018,lip-2.5*stride,.23,.072,5*stride+.21)
+   box(dark,s*1.38,.05,lip-2.5*stride,.165,.033,5*stride+.15)
+   lit(color,s*1.38,.072,lip-2.5*stride,.07,.022,5*stride)
+   sticker(light,s*1.38,.092,lip-2.5*stride,.84,5*stride+.75,-q)
+   for(let j=0;j<6;j++)box(mid,s*1.65,.027,lip-stride*j,.17,.054,.24)
+  }
+  for(let i=0;i<5;i++){
+   const z=lip-stride*(i+.5),top=up?.11*(i+1):-.045*i
+   box(dark,0,up?top*.5-.06:top-.08,z,2.62,up?top+.12:.16,stride+.005)
+   box(mid,0,top-.02,z,2.53,.04,stride-.018)
+   box(trim,0,top+.008,z+stride*.29,2.57,.017,stride*.27)
+   if(up)lit(color,0,top-.05,z+.179,2.12,.028,.018)
+   else lit(color,0,top+.018,z+.08,2.15,.018,.15)
+   for(let s of [-1,1])box(edge,s*.65,top+.007,z-.24*stride,1.12,.015,.32*stride)
+  }
+  sticker(light,0,.033,lip+.01,3.85,.92,-q)
+  for(const d of faces){
+   tile(x,y,d)
+   box(dark,0,1.78,-2.23,3.04,2.14,.34)
+   box(trim,0,1.78,-2,2.9,1.99,.16)
+   box(iron,0,1.78,-1.89,2.8,1.88,.12)
+   sticker(panel,0,1.78,-1.82,2.69,1.69)
+   for(let s of [-1,1]){
+    lit(color,s*1.45,1.78,-1.87,.066,1.54,.09)
+    sticker(light,s*1.45,1.78,-1.78,1.15,2.87)
+    sticker(light,0,1.78+s*.89,-1.78,3.07,.59)
+   }
+  }
+ }
+ let ambushFloor,ambushSign
+ function warning(x,y){
+  const color='#f15aff'
+  if(!ambushFloor){
+   ambushFloor=skin(paint(512,o=>warningPad(o,color)),{transparent:true,depthWrite:false})
+   ambushSign=skin(paint(256,({c,glow,rect})=>{
+    glow(128,128,127,127,color,.75)
+    c.translate(128,128);c.rotate(q/2)
+    rect(color,-70,-70,140,140);rect('#310e42',-63,-63,126,126)
+    c.rotate(-q/2);rect('#fff3ff',-12,-57,24,73);rect('#fff3ff',-12,28,24,22)
+   }),{transparent:true,depthWrite:false})
+  }
+  const group=new T.Group(),pad=new T.Mesh(plane,ambushFloor),sign=new T.Mesh(plane,ambushSign)
+  pad.scale.set(3.37,3.37,1);pad.rotation.x=-q;pad.position.y=.035
+  sign.scale.set(1.08,1.08,1)
+  group.position.set(x*step,0,y*step)
+  group.add(pad,sign);root.add(group)
+  items.push({x,y,group,sign})
+ }
  function item(x,y,v){
-  let group=new T.Group();let cyan=v==='C'?'#ffbe19':v==='+'?'#33ffc7':hue
+  let group=new T.Group();let cyan=v==='C'?'#ffbe19':'#33ffc7'
   const b=(col,x,y,z,w,h,d,lit=false)=>{let m=new T.Mesh(geometry,basic(col,lit));group.add(m);m.position.set(x,y,z);m.scale.set(w,h,d);return m}
   b(iron,0,.33,0,1.3,.66,1.3);b(mid,0,.65,0,1.5,.15,1.5);b(cyan,0,.53,0,1.34,.047,1.34,true)
   let floating=new T.Group();group.add(floating)
@@ -177,7 +298,6 @@ export function createStation(index){
    const shape=new T.Group()
    if(v==='+'){shape.add(b(cyan,0,0,0,.2,.85,.14,true),b(cyan,0,0,0,.85,.2,.14,true))}
    if(v==='C'){shape.add(b(cyan,0,0,0,.57,.57,.16,true),b(dark,0,0,.11,.33,.33,.1),b(cyan,0,0,.18,.14,.14,.05,true));shape.rotation.z=q/2}
-   if(v==='>')for(let j of [-1,1])for(let l of [-1,1]){let arrow=b(cyan,j*.21,l*.21,0,.56,.15,.12,true);arrow.rotation.z=j*.62;shape.add(arrow)}
    shape.rotation.y=d*q;shape.translateZ(.42);floating.add(shape)
   }
   const aura=new T.Sprite(shine(cyan,.45));aura.scale.set(2.64,2.64,1);group.add(aura);aura.position.y=1.6
@@ -187,44 +307,64 @@ export function createStation(index){
  for(let [y,row] of floor.map.entries())for(let [x,v] of Array.from(row).entries()){
   if(v==='#')continue
   let sideways=!walkable(x,y-1)&&!walkable(x,y+1)
-  tile(x,y);deck(+sideways)
+  const stairs=v==='>'||v==='@'&&index>0
+  const faces=[]
+  tile(x,y);deck(+sideways,stairs)
   for(let [d,[dx,dy]] of dirs.entries())if(!walkable(x+dx,y+dy)){
    tile(x,y,d);wall(x===5&&y===7?(d===3?0:1):(x+y+d)%3)
+   if(stairs&&walkable(x-dx,y-dy))faces.push(d)
   }
-  if('C+>'.includes(v))item(x,y,v)
+  if(stairs)landing(v==='@',v==='>'&&index===floors.length-1,faces,x,y)
+  if('C+'.includes(v))item(x,y,v)
+  if(v==='?')warning(x,y)
  }
  for(const batch of banks.values()){
-  let m=new T.InstancedMesh(batch.geo,batch.mat,batch.list.length)
+  let m=new T.InstancedMesh(batch.geo,batch.mat,batch.count)
   batch.mesh=m;m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);root.add(m)
  }
  let previous=-1
+ const visible=new Set()
  // Only change instance buffers on a grid step. Include all angles through junctions.
  function updateVisibility(x,y){
-  const current=x+11*y
+  const current=x+width*y
   if(current===previous)return
-  const visible=new Set()
+  visible.clear()
   for(let origin of [current,previous]){
    if(origin<0)continue
-   const cx=origin%11,cy=Math.floor(origin/11)
+   const cx=origin%width,cy=Math.floor(origin/width)
    for(let i=0;i<180;i++){
     let a=i*PI/90,dx=cos(a),dy=sin(a)
     for(let n=0;n<=24;n++){
      let tx=Math.round(cx+n*dx*.21),ty=Math.round(cy+n*dy*.21)
      if(!walkable(tx,ty))break
-     visible.add(tx+11*ty)
+     visible.add(tx+width*ty)
     }
    }
   }
-  for(let {mesh,list} of banks.values()){
+  // Copy just the cells within view, independent of each floor's total area.
+  for(let {mesh,byTile} of banks.values()){
    let count=0
-   for(let part of list)if(visible.has(part.key))mesh.setMatrixAt(count++,part.matrix)
-   mesh.count=count;mesh.instanceMatrix.needsUpdate=true
+   for(const id of visible){
+    const list=byTile.get(id)
+    if(list)for(const matrix of list)mesh.setMatrixAt(count++,matrix)
+   }
+   mesh.count=count
+   mesh.instanceMatrix.clearUpdateRanges()
+   if(count)mesh.instanceMatrix.addUpdateRange(0,count*16)
+   mesh.instanceMatrix.needsUpdate=true
   }
   previous=current
  }
- return {root,update(p,t){updateVisibility(p.x,p.y);items.forEach(({x,y,group,floating})=>{
-  group.visible=!p.done[posKey(p,x,y)]
-  floating.position.y=1.6+sin(t*2)*.08;floating.rotation.y=t*.63
+ return {root,update(p,t){updateVisibility(p.x,p.y);items.forEach(({x,y,group,floating,sign})=>{
+  group.visible=visible.has(x+width*y)&&!p.done[posKey(p,x,y)]
+  if(!group.visible)return
+  if(sign){
+   sign.visible=p.x!==x||p.y!==y
+   sign.position.y=.81+sin(t*3)*.06
+   sign.rotation.y=Math.atan2(p.x-x,p.y-y)
+  }else{
+   floating.position.y=1.6+sin(t*2)*.08;floating.rotation.y=t*.63
+  }
  })},dispose(){root.traverse(m=>{if(m.isInstancedMesh)m.dispose()});[...all,...mats.values()].forEach(m=>{m.map?.dispose();m.dispose()})}}
 }
 export const shadowMap=()=>paint(128,({glow})=>glow(64,64,64,64,'#000000'))

@@ -14,8 +14,8 @@ export const RANKS=[
  {name:'SSS',at:100,mul:1.6, color:0xff5de7}
 ]
 // Read the opening from the actual move, including phase changes and later runs.
-const intercepts=[['LH'],['RL'],['RL','LL'],['RH'],['LL'],['RH','LL']]
-const styles=[['cross','rush'],['hook','upper'],['rush','rush'],['cross','hook'],['hook','upper']]
+const intercepts=[['LH'],['RL'],['RL','LL'],['RH'],['LL'],['RH','LL'],['LH','LL']]
+const styles=[['cross','rush'],['hook','upper'],['rush','rush'],['cross','hook'],['hook','upper'],null,['hook','rush']]
 
 export class Fight{
  constructor(p,id,key,emit,assist=false){
@@ -240,7 +240,7 @@ export class Fight{
   const key=move.slice(0,2)
   this.windowMove=intercepts[this.id].includes(key)&&!move.includes('+')
   this.line=this.id===5?(this.aim?(this.turn%2?'hook':'cross'):(this.turn%2?'rush':'upper')):styles[this.id][this.aim?0:1]
-  let duration=[1,.79,1.16,.78,.91,.81][this.id]-(move.includes('+')?.24:0)
+  let duration=[1,.79,1.16,.78,.91,.81,.76][this.id]-(move.includes('+')?.24:0)
   duration+=fake?.46:0
   this.change('wind',max(.47,duration-min(.12,this.p.cycle*.04))+(this.has(6)?.18:0)+(this.assist?.31:0))
   this.emit(this.reveal?'feint':'warning')

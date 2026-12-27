@@ -1,4 +1,4 @@
-// Rows are north to south. A lettered lift opens when the sector is clear.
+// Rows are north to south. Step onto a stair tile before choosing to travel. Only forward exits need clearance.
 export const floors = [
  {name:['地下搬送路','Transit Works'],hue:'#25edff',alt:'#ff622e',map:[
  '###########',
@@ -25,17 +25,27 @@ export const floors = [
  '#...#@....#',
  '###########']},
  {name:['炉心闘技場','Core Arena'],hue:'#ff6644',alt:'#ffcd36',map:[
- '###########',
- '#...#>#...#',
- '#.#.#5#.#.#',
- '#C#.....#C#',
- '###.###.###',
- '#...#.#...#',
- '#.###.###.#',
- '#.2..4..1.#',
- '#.###.###.#',
- '#..+#@#...#',
- '###########']}]
+ '#####################',
+ '#C....#..#>##...#..C#',
+ '#.###.#.##.##.#.#.#.#',
+ '#........#5##.#...#.#',
+ '###.#?####.##.#.#.#.#',
+ '#?..#...#...#...#..?#',
+ '#.#.###.#.#.#.#.###.#',
+ '#...#...?.4.?.#...+.#',
+ '#.#.#.###.#.###.#.#.#',
+ '#+#...#...#...#.#...#',
+ '#.#####.#.#.#.#.###.#',
+ '#...2...#?..?....1..#',
+ '###.###.#####.###.###',
+ '#C..#...#...#...#..C#',
+ '#.###.###.#.###.###.#',
+ '#...?.#...6...#.?...#',
+ '###.#.#.##.##.#.#.###',
+ '#...#.......#...#...#',
+ '#.#####.##.########.#',
+ '#?...+..?.@....C...?#',
+ '#####################']}]
 export const dirs=[[0,-1],[1,0],[0,1],[-1,0]]
 // Each attack denotes arm on screen (L or R), target (H/L), timing and damage.
 // A trailing * telegraphs a change of side. The next punch comes faster with '+'.
@@ -45,7 +55,8 @@ export const foes=[
  {name:['フロスト・ウォール','Frost Wall'],code:'FROST WALL',hp:235,guard:1,color:'#ccf5ff',pattern:['RL','LL','RH','RL'],tip:['重いボディは潜れない。横にかわすか、沈み込んだ顔を先に打て。','Don’t duck body shots. Slip sideways or hit its lowered head on the way in.']},
  {name:['ヴェイル・ゴースト','Veil Ghost'],code:'VEIL GHOST',hp:218,guard:0,color:'#1bffcc',pattern:['LH*','RH','RL*','LH+'],tip:['肩が一度沈んだら逆の拳を見ろ。画面右からの顔打ちに胴で割り込める。','If a shoulder dips, watch the other hand. Intercept the right-side high punch with a body shot.']},
  {name:['レッド・オックス','Red Ox'],code:'RED OX',hp:285,guard:1,color:'#ff4141',pattern:['LL','RH+','LH','RL*'],tip:['重い左の直後に速い右。左の踏み込みに顔打ちを合わせれば連撃を遅らせられる。','A quick right follows the heavy left. Stop the left with a head shot to delay the combo.']},
- {name:['クラウン・ゼロ','Crown Zero'],code:'CROWN ZERO',hp:390,guard:1,color:'#ffe269',pattern:['RH*','LL','RH+','LH*','RL','LH+'],tip:['半壊すると順番が変わる。右肩が引き直す瞬間と、低い左の踏み込みを見逃すな。','Its rhythm changes below half HP. Watch the right shoulder reset and the low left lunge.']}
+ {name:['クラウン・ゼロ','Crown Zero'],code:'CROWN ZERO',hp:390,guard:1,color:'#ffe269',pattern:['RH*','LL','RH+','LH*','RL','LH+'],tip:['半壊すると順番が変わる。右肩が引き直す瞬間と、低い左の踏み込みを見逃すな。','Its rhythm changes below half HP. Watch the right shoulder reset and the low left lunge.']},
+ {name:['ベルベット・ヴァイパー','Velvet Viper'],code:'VELVET VIPER',hp:308,guard:0,color:'#ff57ba',pattern:['RH*','LL+','LH','RL*','RH+','LL'],tip:['右のフェイントから低い左へ。初手は潜って深追いせず、左の顔打ちには胴、最後の左胴には顔を合わせる。','She feints into a right, then cuts low. Duck the first and watch for the follow-up. Intercept the left high with a body shot and the last left low with a head shot.']}
 ]
 // Stable indices keep existing saves and refunds intact.
 export const SCOUT=13
@@ -67,7 +78,7 @@ export const skills=[
 ]
 export const pad=n=>String(n).padStart(2,'0')
 export function createSave(){
- return {floor:0,x:5,y:8,d:0,hp:100,lp:0,xp:0,skills:[0],protocol:0,cycle:0,visited:{},done:{},log:{},wins:0}
+ return {layout:2,deepest:0,floor:0,x:5,y:8,d:0,hp:100,lp:0,xp:0,skills:[0],protocol:0,cycle:0,visited:{},done:{},log:{},wins:0}
 }
 export const maxhp=p=>100+Math.floor(p.xp/100)*5+(p.skills.includes(8)?30:0)
 export const level=p=>1+Math.floor(p.xp/100)

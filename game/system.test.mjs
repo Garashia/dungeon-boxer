@@ -2,6 +2,7 @@
 // These tests drive the same state machines as the browser, without a renderer.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {advance,reachableTarget,stairs,chips,travel,nextCycle,rewards,restoreSave} from './explore.js'
 import {Fight} from './fight.js'
 import {adjacent, canUnlock, cells, createSave, dirs, enemyLevel, floors, foes, level, maxhp, posKey, remaining, skills, SCOUT} from './data.js'
 
@@ -564,9 +565,9 @@ test('Level thresholds, Plating and later cycles update character and enemy stat
   assert.deepEqual(createSave().skills,[0])
 })
 
-// Check actual reachability from each spawn, with undefeated bots and locked
-// lifts as obstacles. A bot can be challenged only from a reachable neighbour.
-test('Each floor can be cleared in order, including all caches, repairs and the final lift',()=>{
+// Only undefeated bots block traversal. Stairs are ordinary floor until used.
+// A bot can be challenged only from a reachable neighbour.
+test('Each floor can be cleared in order, including all caches, repairs and the exit',()=>{
   const p=createSave(),seen=new Set()
   for(const [i,floor] of floors.entries()){
     p.floor=i
@@ -585,7 +586,6 @@ test('Each floor can be cleared in order, including all caches, repairs and the 
         for(const [dx,dy] of dirs){
           const nx=x+dx,ny=y+dy,v=floor.map[ny]?.[nx],key=posKey(p,nx,ny)
           if(!v||v==='#'||visited.has(key))continue
-          if(v==='>'&&remaining(p))continue
           if(/\d/.test(v)&&!p.done[key]){
             if(v!=='5'||remaining(p)===1)targets.add(key)
             continue
@@ -687,7 +687,7 @@ test('Each automatic protocol activates only once in a fight and only on its own
 
 // A deterministic playback using public controls. No HP edits, unlocked skills,
 // event injection or direct calls to damage resolution in this test.
-test('All six opponents can be defeated by reading tells and countering at 30, 60 and 144 fps',()=>{
+test('All seven opponents can be defeated by reading tells and countering at 30, 60 and 144 fps',()=>{
   for(const fps of [30,60,144]){
     for(const [id,foe] of foes.entries()){
       const p=createSave()
@@ -957,4 +957,120 @@ test('Local recoil distinguishes head, body and block. A jab never throws the to
  assert.ok(jab[0]>jab[1])
  assert.ok(hard[0]>2*jab[0] && hard[1]>2*jab[1])
  assert.ok(delta(false,.78)[1]>delta(false,.12,'block')[1])
+})
+
+test('The stair action works only underfoot. A locked stair never obstructs walking',()=>{
+ const p=createSave()
+ assert.equal(stairs(p),'')
+ Object.assign(p,{x:8,y:1,d:1})
+ assert.equal(travel(p),'')
+ assert.equal(reachableTarget(p),null)
+ assert.equal(advance(p).kind,'walk')
+ assert.equal(stairs(p),'down')
+ assert.equal(travel(p),'locked')
+ assert.equal(p.floor,0)
+ p.d=2
+ assert.equal(advance(p).kind,'walk')
+ assert.deepEqual([p.x,p.y],[9,2])
+ assert.equal(travel(p),'')
+})
+
+test('Travel is reversible with progress intact. Each new depth heals only once per run',()=>{
+ const p=createSave()
+ Object.assign(p,{x:9,y:1,hp:15,lp:2})
+ p.done={'0/5/7':true,'0/7/3':true,'0/9/9':true}
+ p.visited['0/9/9']=true
+ assert.deepEqual(chips(p,0),{got:1,total:2})
+ for(let i=1;i<=2;i++){
+  assert.equal(travel(p),'down')
+  assert.equal(p.floor,i)
+  assert.equal(stairs(p),'up')
+  assert.equal(p.hp,maxhp(p))
+  p.hp=39
+  assert.ok(remaining(p)>0)
+  assert.equal(travel(p),'up')
+  assert.equal(p.floor,i-1)
+  assert.equal(stairs(p),'down')
+  assert.equal(travel(p),'down')
+  assert.equal(p.hp,39)
+  assert.equal(p.deepest,i)
+  for(const c of cells(floors[i],/\d/))p.done[posKey(p,c.x,c.y)]=true
+  const exit=cells(floors[i],/>/)[0]
+  p.x=exit.x;p.y=exit.y
+ }
+ assert.equal(travel(p),'exit')
+ assert.equal(p.floor,2)
+ assert.equal(p.done['0/9/9'],true)
+ assert.equal(p.visited['0/9/9'],true)
+ assert.equal(p.lp,2)
+ nextCycle(p)
+ assert.deepEqual([p.cycle,p.floor,p.deepest,p.x,p.y,p.d,p.lp,p.hp],[1,0,0,5,8,0,2,100])
+ assert.deepEqual(p.done,{})
+ assert.deepEqual(p.visited,{})
+})
+
+test('The expanded arena has a safe route to every chip, repair point, fixed foe and staircase',()=>{
+ const f=floors[2]
+ assert.equal(f.map.length,21)
+ assert.equal(cells(f,/\?/).length,12)
+ assert.equal(cells(f,/C/).length,5)
+ assert.equal(cells(f,/6/).length,1)
+ assert.equal(cells(f,/\d/).length,5)
+ for(const avoid of [true,false]){
+  const canEnter=v=>v&&v!=='#'&&(!avoid||v!=='?')
+  const [{x,y}]=cells(f,/@/),queue=[[x,y]],seen=new Set([x+','+y])
+  for(const [tx,ty] of queue)for(const [dx,dy] of dirs){
+   const x=tx+dx,y=ty+dy
+   if(canEnter(f.map[y]?.[x])&&!seen.has(x+','+y)){
+    seen.add(x+','+y);queue.push([x,y])
+   }
+  }
+  assert.equal(seen.size,avoid?206:218)
+  for(const c of cells(f,/[\d@>+C]/))assert.ok(seen.has(c.x+','+c.y))
+ }
+})
+
+test('Patrol rolls happen only on entering an active tile and never select the boss',()=>{
+ const p=createSave()
+ Object.assign(p,{floor:2,x:10,y:19,d:3})
+ const never=()=>assert.fail('Unexpected encounter roll')
+ assert.equal(advance(p,never).kind,'walk')
+ assert.equal(reachableTarget(p),null)
+ assert.equal(advance(p,()=>.6).kind,'walk')
+ assert.equal(stairs(p),'')
+ for(const [n,id] of [0,1,2,3,4,6].entries()){
+  p.x=9
+  const numbers=[.599999,(n+.5)/6]
+  const entry=advance(p,()=>numbers.shift())
+  assert.deepEqual(entry,{kind:'patrol',id,key:'2/8/19'})
+  assert.deepEqual(numbers,[])
+  assert.equal(p.x,8)
+ }
+ assert.deepEqual(rewards(6,4,0,true),{xp:40,lp:1})
+ assert.deepEqual(rewards(6,4,0,false),{xp:130,lp:3})
+ assert.deepEqual(rewards(6,0,5,false),{xp:130,lp:2})
+ p.done['2/8/19']=true
+ p.x=9
+ assert.equal(advance(p,never).kind,'walk')
+ assert.equal(remaining(p),5)
+})
+
+test('Old saves retain rewards and kills when the arena changes shape. Migration runs once',()=>{
+ const saved={floor:2,x:7,y:9,lp:14,hp:56,xp:500,skills:[0,4,6,13],cycle:2,
+  visited:{'2/7/9':true,'0/9/1':true},done:{'1/5/1':true}}
+ for(const k of ['2/7','5/7','8/7','5/2','1/3','9/3','3/9'])saved.done['2/'+k]=true
+ const p=restoreSave(saved)
+ assert.equal(p.layout,2)
+ assert.equal(stairs(p),'up')
+ assert.equal(p.deepest,2)
+ assert.equal(p.visited['0/9/1'],true)
+ assert.equal(p.visited['2/7/9'],undefined)
+ assert.equal(p.done['1/5/1'],true)
+ assert.equal(remaining(p),1)
+ assert.deepEqual(chips(p,2),{got:2,total:5})
+ assert.equal(p.done['2/1/9'],true)
+ assert.equal(p.done['2/10/15'],undefined)
+ assert.deepEqual([p.hp,p.xp,p.lp,p.cycle,p.skills],[56,500,14,2,[0,4,6,13]])
+ advance(p)
+ assert.deepEqual(restoreSave(JSON.parse(JSON.stringify(p))),p)
 })

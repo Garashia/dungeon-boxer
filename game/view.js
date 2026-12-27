@@ -29,7 +29,7 @@ export function createView(canvas){
  const up=new T.Vector3(0,1,0),turnLight=lights(scene);lights(front)
  const groundShadow=new T.MeshBasicMaterial({map:shadowMap(),transparent:true,depthWrite:false})
  const pool=[],bots=new Map()
- let sparring=-1,floor=-1,station,x,y,d,tween=0,move=0,sx,sy,sd,aspect=1,t=0,combat=0,shake=0,kick=0,slip=0,guard=0
+ let formation=null,floor=-1,station,x,y,d,tween=0,move=0,sx,sy,sd,aspect=1,t=0,combat=0,shake=0,kick=0,slip=0,guard=0
  function resize(){
   fx.resize();aspect=innerWidth/innerHeight
   renderer.setPixelRatio(quality*min(window.devicePixelRatio,1.6,Math.sqrt(2300000/(innerWidth*innerHeight))))
@@ -42,15 +42,19 @@ export function createView(canvas){
  let embers=new T.Points(motes,new T.PointsMaterial({color:0xa1f5ff,transparent:true,opacity:.64,depthWrite:false,size:.014,blending:T.AdditiveBlending}))
  scene.add(embers)
  const sparkLight=new T.PointLight(0xff9a27,0,5);scene.add(sparkLight)
- function load(p,practice) {
-  sparring=practice
+ function load(p) {
   if(station){scene.remove(station.root);station.dispose()}
   station=createStation(p.floor);scene.add(station.root);floor=p.floor
   const fog=['#083445','#261b49','#461524'][floor]
   scene.background=new T.Color(fog);scene.fog=new T.Fog(fog,4,22)
+  formation=null
+  x=p.x;y=p.y;d=p.d;tween=0;combat=0
+ }
+ // Patrols can have the same model as a fixed enemy. Use one formation at a
+ // time, keeping the station and its textures resident when the fight ends.
+ function deploy(p,units){
   pool.forEach(o=>scene.remove(o.body));pool.length=0
-  const f=floors[floor]
-  for(const e of (practice>=0?[{x:5,y:7,v:practice}]:cells(f,/\d/))){
+  for(const e of units){
    const id=+e.v
    if(!bots.has(id)){
     const bot=createBoxer(id)
@@ -62,14 +66,31 @@ export function createView(canvas){
    }
    let bot=bots.get(id);let body=bot.root
    scene.add(body);body.position.set(e.x*step,0,e.y*step)
-   pool.push({...e,body,bot,id,key:practice>=0?'simulation':posKey(p,e.x,e.y),g:0})
+   pool.push({...e,body,bot,id,key:e.key??posKey(p,e.x,e.y),g:0})
   }
-  x=p.x;y=p.y;d=p.d;tween=0;combat=0
  }
  function draw(p,b,dt,reduce){
-  const practice=b?.spar?b.id:-1
-  if(practice>=0)p={...p,x:5,y:8,d:0,floor:0}
-  if(floor!==p.floor||practice!==sparring)load(p,practice)
+  let guest=null
+  if(b?.spar){
+   p={...p,x:5,y:8,d:0,floor:0}
+   guest={x:5,y:7,v:b.id,key:b.key}
+  }else if(b?.patrol){
+   // The boxer appears on the triggered tile. Frame it from the previous
+   // tile so a wall directly ahead cannot hide a fighter or the impact.
+   guest={x:p.x,y:p.y,v:b.id,key:b.key}
+   const [dx,dy]=dirs[p.d]
+   p={...p,x:p.x-dx,y:p.y-dy}
+  }
+  if(floor!==p.floor)load(p)
+  const lineup=guest?guest.key+'/'+guest.v:'fixed'
+  if(formation!==lineup){
+   deploy(p,guest?[guest]:cells(floors[floor],/\d/))
+   if(b?.spar||formation?.startsWith('simulation/')){
+    x=p.x;y=p.y;d=p.d;tween=0;combat=0
+   }
+   formation=lineup
+   previousImpact=null
+  }
   const now=performance.now()
   if(prev>0&&now-prev>39&&now-prev<9000)slow++
   else slow=max(0,slow-1)
@@ -163,5 +184,10 @@ export function createView(canvas){
   renderer.clear();renderer.render(scene,cam);renderer.clearDepth();renderer.render(front,fistCam)
  }
  function tran(a,b,v){return a<b?min(a+v,b):max(a-v,b)}
- return {draw,impact(type){if(type==='hurt'){kick=1;shake=1}}}
+ function inspect(id,yaw,close,dt,reduce){
+  if(!ring)ring=createRingside(renderer,fx,lights,groundShadow)
+  if(!reduce)t+=dt
+  ring.inspect(id,yaw,close,aspect,t,floor,reduce)
+ }
+ return {draw,inspect,impact(type){if(type==='hurt'){kick=1;shake=1}}}
 }
